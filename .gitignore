@@ -26,3 +26,5 @@ electron/bin/
 
 # Apperture per-project data
 .apperture/
+
+.kimi/

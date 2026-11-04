@@ -33,6 +33,10 @@ function FolderTabShape() {
   );
 }
 
+function DockRunLight() {
+  return <span className="cb-run" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>;
+}
+
 export const EDITABLE_DOCK_ITEMS = Object.freeze([
   { id: 'chat', label: 'Chats', glyph: '􀌮', accent: '#16df69' },
   { id: 'briiztorm', label: 'briiZtorm', glyph: '􁅥', accent: '#f54ba3' },
@@ -73,6 +77,7 @@ function HeaderDockButton({ item, active, onLaunch, dockItemProps }) {
       {...dockItemProps(item.id)}
     >
       <FolderTabShape />
+      <DockRunLight />
       <DockGlyph item={item} className="cb-icon" id={`${item.id}-icon`} />
       <span className="cb-label">{item.label}</span>
     </button>
@@ -384,6 +389,13 @@ function ControlBar({
     sources: sourcesOpen,
     tasks: tasksOpen,
   };
+  const [dockIntro, setDockIntro] = useState(true);
+  useEffect(() => {
+    setDockIntro(true);
+    const timer = setTimeout(() => setDockIntro(false), 2800); // outlasts the slowest icon + comet
+    return () => clearTimeout(timer);
+  }, [dockStyle]);
+
   const [tabOrder, setTabOrder] = useState(() =>
     Object.keys(activeById).filter((id) => activeById[id])
   );
@@ -438,7 +450,7 @@ function ControlBar({
     : canvasesPopoverSlot;
 
   return (
-    <nav className={`control-bar-dock control-bar-dock--${dockStyle} control-bar-dock--${orientation}`} aria-label="Control dock">
+    <nav className={`control-bar-dock control-bar-dock--${dockStyle} control-bar-dock--${orientation}${dockIntro ? " is-intro" : ""}`} aria-label="Control dock">
 
       {/* The Control Bar launcher moved beside the layout switch in the header (App.jsx). */}
       <div className="control-bar-dock__scroll" role="group" aria-label="Dock applications">
@@ -453,6 +465,7 @@ function ControlBar({
         {...dockItemProps('chat')}
       >
         <FolderTabShape />
+        <DockRunLight />
         <span className="cb-icon" id="chatpanel-icon">􀌮</span>
         <span className="cb-label">Chats</span>
       </button>
@@ -468,6 +481,7 @@ function ControlBar({
         {...dockItemProps('briiztorm')}
       >
         <FolderTabShape />
+        <DockRunLight />
         <span className="cb-icon" id="briiztorm-icon">􁅥</span>
         <span className="cb-label">briiZtorm</span>
       </button>
@@ -483,6 +497,7 @@ function ControlBar({
         {...dockItemProps('organizer')}
       >
         <FolderTabShape />
+        <DockRunLight />
         <span className="cb-icon" id="organizer-icon">􀱢</span>
         <span className="cb-label">Organizer</span>
       </button>
@@ -498,6 +513,7 @@ function ControlBar({
         {...dockItemProps('calendar')}
       >
         <FolderTabShape />
+        <DockRunLight />
         <span className="cb-icon" id="calendar-icon">􀉉</span>
         <span className="cb-label">Calendar</span>
       </button>
@@ -513,6 +529,7 @@ function ControlBar({
         {...dockItemProps('media')}
       >
         <FolderTabShape />
+        <DockRunLight />
         <span className="cb-icon" id="media-icon">􀢺</span>
         <span className="cb-label">Media</span>
       </button>
@@ -528,6 +545,7 @@ function ControlBar({
         {...dockItemProps('notes')}
       >
         <FolderTabShape />
+        <DockRunLight />
         <span className="cb-icon" id="notes-icon">􁕍</span>
         <span className="cb-label">Notes</span>
       </button>
@@ -545,6 +563,7 @@ function ControlBar({
           aria-pressed={canvasesOpen}
         >
           <FolderTabShape />
+          <DockRunLight />
           <span className="cb-icon" id="canvases-icon">􀏜</span>
           <span className="cb-label">Canvases</span>
         </button>
