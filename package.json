@@ -36,6 +36,8 @@
     "@tiptap/extension-text-style": "^2.14.0",
     "@tiptap/extension-underline": "^2.14.0",
     "@tiptap/starter-kit": "^2.14.0",
+    "@xterm/addon-serialize": "^0.14.0",
+    "@xterm/headless": "^6.0.0",
     "better-sqlite3": "^12.11.1",
     "codegraph": "^1.0.0",
     "diff": "^8.0.2",

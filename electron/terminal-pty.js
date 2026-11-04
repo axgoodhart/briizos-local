@@ -7,10 +7,12 @@ const fs = require('fs/promises');
 const os = require('os');
 const { execFile } = require('child_process');
 const pty = require('node-pty');
+const { Terminal: Mirror } = require('@xterm/headless');
+const { SerializeAddon } = require('@xterm/addon-serialize');
 const { logger } = require('./logger');
 
 // ==== LIMITS ====
-const BUFFER_MAX = 400000;        // characters kept per session for replay
+const SCROLLBACK = 10000;         // lines the mirror keeps, matches the view
 const DATA_FLUSH_MS = 8;          // output batching window
 const BUSY_POLL_MS = 800;         // foreground program check
 const WRITE_MAX = 1000000;        // largest single paste
@@ -96,15 +98,36 @@ function flush(session) {
   if (data) emit(session, 'terminal-data', { id: session.id, data, total: session.total });
 }
 
+function makeMirror(cols, rows) {
+  const term = new Mirror({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true });
+  const serializer = new SerializeAddon();
+  term.loadAddon(serializer);
+  return { term, serializer };
+}
+
+function resizeMirror(session, cols, rows) {
+  if (session.mirror && (session.mirror.term.cols !== cols || session.mirror.term.rows !== rows)) session.mirror.term.resize(cols, rows);
+}
+
+// A finished picture of the screen + scrollback, so a new view never replays old cursor moves.
+function picture(session) {
+  const at = session.total;
+  return new Promise((resolve) => {
+    session.mirror.term.write('', () => {
+      try {
+        resolve({ buffer: session.mirror.serializer.serialize({ scrollback: SCROLLBACK }), total: at });
+      } catch (error) {
+        logger.warn(category(session), `“${session.label}” could not copy its screen for a new view, so the view starts blank and picks up from new output.`, { problem: error.message });
+        resolve({ buffer: '', total: at });
+      }
+    });
+  });
+}
+
 // `total` counts every character ever sent, so a view can join mid-stream without repeating output.
 function append(session, text) {
-  session.buffer += text;
   session.total += text.length;
-  if (session.buffer.length > BUFFER_MAX) {
-    const cut = session.buffer.slice(-BUFFER_MAX);
-    const lineStart = cut.indexOf('\n');
-    session.buffer = lineStart >= 0 && lineStart < 2000 ? cut.slice(lineStart + 1) : cut;
-  }
+  session.mirror.term.write(text);
   session.pending += text;
   if (!session.flushTimer) session.flushTimer = setTimeout(() => flush(session), DATA_FLUSH_MS);
 }
@@ -190,7 +213,7 @@ async function open(sender, input = {}) {
   if (!session) {
     session = {
       id, kind: input.kind === 'island' ? 'island' : 'widgetbar', label: String(input.label || 'Terminal').slice(0, 120),
-      cwd: input.cwd || null, buffer: '', total: 0, pending: '', flushTimer: null,
+      cwd: input.cwd || null, total: 0, pending: '', flushTimer: null, mirror: makeMirror(cols, rows),
       pty: null, alive: false, busy: false, program: '', exitCode: null,
     };
     sessions.set(id, session);
@@ -203,8 +226,9 @@ async function open(sender, input = {}) {
   } else if (sized && session.pty && (session.pty.cols !== cols || session.pty.rows !== rows)) {
     session.pty.resize(cols, rows);
   }
+  if (sized) resizeMirror(session, cols, rows);
   if (session.flushTimer) { clearTimeout(session.flushTimer); flush(session); }
-  return { ok: true, buffer: session.buffer, total: session.total, ...stateOf(session) };
+  return { ok: true, ...(await picture(session)), ...stateOf(session) };
 }
 
 function write({ id, data } = {}) {
@@ -219,6 +243,7 @@ function resize({ id, cols, rows } = {}) {
   const c = cleanSize(cols, session.pty.cols);
   const r = cleanSize(rows, session.pty.rows);
   if (c !== session.pty.cols || r !== session.pty.rows) session.pty.resize(c, r);
+  resizeMirror(session, c, r);
 }
 
 async function run(sender, input = {}) {
@@ -245,6 +270,7 @@ function close({ id } = {}) {
   clearInterval(session.pollTimer);
   clearTimeout(session.flushTimer);
   sessions.delete(session.id);
+  session.mirror?.term.dispose();
   const child = session.pty;
   session.pty = null;
   session.alive = false;
@@ -255,21 +281,23 @@ function close({ id } = {}) {
   return { ok: true };
 }
 
-function snapshot({ id } = {}) {
+async function snapshot({ id, cols, rows } = {}) {
   const session = sessions.get(String(id || ''));
   if (!session) return { buffer: '', total: 0, alive: false, busy: false, program: '', cwd: null };
-  return { buffer: session.buffer, total: session.total, ...stateOf(session) };
+  if (cols != null && rows != null) resize({ id: session.id, cols, rows });
+  return { ...(await picture(session)), ...stateOf(session) };
 }
 
 function clear({ id } = {}) {
   const session = sessions.get(String(id || ''));
-  if (session) session.buffer = '';
+  session?.mirror.term.write('\u001b[3J\u001b[2J\u001b[H'); // wipe scrollback + screen, cursor home
   return { ok: true, total: session?.total || 0 };
 }
 
 function closeAllTerminals() {
   sessions.forEach((session) => {
     clearInterval(session.pollTimer);
+    session.mirror?.term.dispose();
     const child = session.pty;
     session.pty = null;
     if (child) {

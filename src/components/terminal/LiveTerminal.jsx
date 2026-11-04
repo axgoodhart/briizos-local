@@ -94,7 +94,7 @@ export default function LiveTerminal({ sessionId, kind = 'widgetbar', label = 'T
       try {
         const old = active;
         const view = build(true);
-        const snap = await window.api.terminalSnapshot({ id: sessionId });
+        const snap = await window.api.terminalSnapshot({ id: sessionId, cols: view.term.cols, rows: view.term.rows });
         if (disposed) return;
         catchUp(view, snap);
         await twoFrames();
