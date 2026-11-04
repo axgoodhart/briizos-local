@@ -412,6 +412,8 @@ contextBridge.exposeInMainWorld('api', {
   getModelConfig: (name) => ipcRenderer.invoke('models-get-config', name),
   checkApiKeys: () => ipcRenderer.invoke('models-check-api-keys'),
   setProviderApiKey: (provider, apiKey) => ipcRenderer.invoke('models-set-api-key', provider, apiKey),
+  deleteProviderApiKey: (provider) => ipcRenderer.invoke('models-delete-api-key', provider),
+  getProviderKeyDetails: () => ipcRenderer.invoke('models-provider-key-details'),
   getCodexAuthStatus: () => ipcRenderer.invoke('codex-auth-status'),
   connectCodex: () => ipcRenderer.invoke('codex-auth-login'),
   disconnectCodex: () => ipcRenderer.invoke('codex-auth-logout'),
@@ -425,6 +427,11 @@ contextBridge.exposeInMainWorld('api', {
     const handler = (_event, status) => callback(status);
     ipcRenderer.on('codex-auth-changed', handler);
     return () => ipcRenderer.removeListener('codex-auth-changed', handler);
+  },
+  onProviderKeysChanged: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('provider-keys-changed', handler);
+    return () => ipcRenderer.removeListener('provider-keys-changed', handler);
   },
   isAIConfigured: () => ipcRenderer.invoke('ai-is-configured'),
 
@@ -551,10 +558,14 @@ contextBridge.exposeInMainWorld('api', {
   islandFilePreview: (filePath, maxBytes) => ipcRenderer.invoke('island-file-preview', filePath, maxBytes),
   islandArchiveIsland: (input) => ipcRenderer.invoke('island-archive-island', input),
   islandSnapshotCards: (input) => ipcRenderer.invoke('island-snapshot-cards', input),
-  islandTerminalRun: (input) => ipcRenderer.invoke('island-terminal-run', input),
-  islandTerminalStop: (input) => ipcRenderer.invoke('island-terminal-stop', input),
-  islandTerminalSnapshot: (input) => ipcRenderer.invoke('island-terminal-snapshot', input),
-  islandTerminalClear: (input) => ipcRenderer.invoke('island-terminal-clear', input),
+  terminalOpen: (input) => ipcRenderer.invoke('terminal-open', input),
+  terminalRun: (input) => ipcRenderer.invoke('terminal-run', input),
+  terminalInterrupt: (input) => ipcRenderer.invoke('terminal-interrupt', input),
+  terminalClose: (input) => ipcRenderer.invoke('terminal-close', input),
+  terminalSnapshot: (input) => ipcRenderer.invoke('terminal-snapshot', input),
+  terminalClear: (input) => ipcRenderer.invoke('terminal-clear', input),
+  terminalWrite: (input) => ipcRenderer.send('terminal-write', input),
+  terminalResize: (input) => ipcRenderer.send('terminal-resize', input),
   islandPreviewAcquire: (input) => ipcRenderer.invoke('island-preview-acquire', input),
   islandPreviewRelease: (input) => ipcRenderer.invoke('island-preview-release', input),
   islandPreviewSaveCapture: (input) => ipcRenderer.invoke('island-preview-save-capture', input),
@@ -564,14 +575,14 @@ contextBridge.exposeInMainWorld('api', {
   appertureAppendCommand: (rootPath, entry) => ipcRenderer.invoke('apperture-append-command', rootPath, entry),
   appertureWriteLink: (rootPath, keys) => ipcRenderer.invoke('apperture-write-link', rootPath, keys),
   appertureLaunch: (rootPath) => ipcRenderer.invoke('apperture-launch', rootPath),
-  onIslandTerminalData: (callback) => {
+  onTerminalData: (callback) => {
     const handler = (_event, payload) => callback(payload);
-    ipcRenderer.on('island-terminal-data', handler);
-    return () => ipcRenderer.removeListener('island-terminal-data', handler);
+    ipcRenderer.on('terminal-data', handler);
+    return () => ipcRenderer.removeListener('terminal-data', handler);
   },
-  onIslandTerminalState: (callback) => {
+  onTerminalState: (callback) => {
     const handler = (_event, payload) => callback(payload);
-    ipcRenderer.on('island-terminal-state', handler);
-    return () => ipcRenderer.removeListener('island-terminal-state', handler);
+    ipcRenderer.on('terminal-state', handler);
+    return () => ipcRenderer.removeListener('terminal-state', handler);
   },
 });

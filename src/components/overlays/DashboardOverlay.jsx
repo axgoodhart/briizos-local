@@ -27,8 +27,38 @@ const DOCK_PREVIEW_TAB_PATH = 'M 0 32 C 4 32 7 29 7 24 L 7 14 Q 7 1 20 1 L 36 1 
    Sub-components (kept small)
    ─────────────────────────── */
 
+// Main sends both legacy (anthropic/google) and current (claude/gemini) slugs; keep them in step.
+function normalizeKeyStatus(keys) {
+  return {
+    ...(keys || {}),
+    claude: (keys && (keys.claude ?? keys.anthropic)) ?? false,
+    gemini: (keys && (keys.gemini ?? keys.google)) ?? false,
+    anthropic: (keys && (keys.anthropic ?? keys.claude)) ?? false,
+    google: (keys && (keys.google ?? keys.gemini)) ?? false,
+  };
+}
+
+const PROVIDER_KEY_NAMES = { openai: 'OpenAI', claude: 'Anthropic', gemini: 'Google Gemini' };
+const providerName = (provider) => PROVIDER_KEY_NAMES[provider] || provider;
+
+// One line under each key field: which key chats are using right now, and where it came from.
+function describeKeySource(details) {
+  if (!details) return 'Checking which key is in use…';
+  const { source, saved, environment } = details;
+  if (source === 'saved') {
+    const savedAt = new Date(saved.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return `In use: the key saved here (${saved.masked}, saved ${savedAt}).`
+      + (environment ? ` ${environment.variable} from your shell (${environment.masked}) is ignored while a saved key exists.` : '');
+  }
+  if (source === 'environment') {
+    return `In use: ${environment.variable} from your shell (${environment.masked}). Nothing is saved here; saving a key above takes over.`;
+  }
+  return 'No key is available. Models from this provider stay unavailable until a key is saved here.';
+}
+
 function ModelTab({ isOpen }) {
   const [modelList, setModelList] = useState([]);
+  const [keyDetails, setKeyDetails] = useState({});
   const [apiKeyStatus, setApiKeyStatus] = useState({ anthropic: false, openai: false, google: false, codex: false });
   const [codexAuth, setCodexAuth] = useState({ installed: true, connected: false });
   const [codexAuthBusy, setCodexAuthBusy] = useState(false);
@@ -46,25 +76,17 @@ function ModelTab({ isOpen }) {
   const loadModels = async () => {
     setLoading(true);
     try {
-      const [models, keys, savedModel, codexStatus] = await Promise.all([
+      const [models, keys, savedModel, codexStatus, details] = await Promise.all([
         window.api.getModels(),
         window.api.checkApiKeys(),
         window.api.localData.settings.get('selected_model'),
         window.api.getCodexAuthStatus(),
+        window.api.getProviderKeyDetails?.(),
       ]);
       setModelList(models || []);
       setSelectedModel(savedModel?.value || null);
-      // Normalize provider key map to support both legacy and new slugs
-      const normalized = {
-        ...(keys || {}),
-        // Ensure new slugs exist even if only legacy are returned
-        claude: (keys && (keys.claude ?? keys.anthropic)) ?? false,
-        gemini: (keys && (keys.gemini ?? keys.google)) ?? false,
-        // Keep legacy slugs in sync with new slugs for any code paths that still read them
-        anthropic: (keys && (keys.anthropic ?? keys.claude)) ?? false,
-        google: (keys && (keys.google ?? keys.gemini)) ?? false,
-      };
-      setApiKeyStatus(normalized);
+      setApiKeyStatus(normalizeKeyStatus(keys));
+      setKeyDetails(details || {});
       setCodexAuth(codexStatus || { installed: false, connected: false });
     } catch (err) {
       setModelAccessError('Models could not be loaded. Close Settings and open it again.');
@@ -78,6 +100,20 @@ function ModelTab({ isOpen }) {
     if (!isOpen || typeof window.api?.onCodexAuthChanged !== 'function') return undefined;
     return window.api.onCodexAuthChanged(() => loadModels());
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window.api?.onProviderKeysChanged !== 'function') return undefined;
+    return window.api.onProviderKeysChanged(({ status, details } = {}) => {
+      if (status) setApiKeyStatus(normalizeKeyStatus(status));
+      if (details) setKeyDetails(details);
+    });
+  }, [isOpen]);
+
+  const refreshKeys = async () => {
+    const [keys, details] = await Promise.all([window.api.checkApiKeys(), window.api.getProviderKeyDetails?.()]);
+    setApiKeyStatus(normalizeKeyStatus(keys));
+    setKeyDetails(details || {});
+  };
 
   const toggleCodexAuth = async () => {
     setCodexAuthBusy(true);
@@ -130,12 +166,26 @@ function ModelTab({ isOpen }) {
     try {
       await window.api.setProviderApiKey(provider, apiKey);
       setKeyDrafts(prev => ({ ...prev, [provider]: '' }));
-      const keys = await window.api.checkApiKeys();
-      setApiKeyStatus(keys || {});
-      logger.info('models', 'Provider key saved.', { provider });
+      await refreshKeys();
+      logger.info('models', 'Provider key saved. Chats use it from their next message.', { provider });
     } catch (error) {
-      setModelAccessError(`The ${provider === 'claude' ? 'Anthropic' : provider === 'gemini' ? 'Gemini' : 'OpenAI'} key could not be saved. Please try again.`);
+      setModelAccessError(`The ${providerName(provider)} key could not be saved. Please try again.`);
       logger.error('models', 'Provider key could not be saved.', { provider, error: error?.message });
+    } finally {
+      setSavingProvider(null);
+    }
+  };
+
+  const removeProviderKey = async (provider) => {
+    setModelAccessError('');
+    setSavingProvider(provider);
+    try {
+      await window.api.deleteProviderApiKey(provider);
+      await refreshKeys();
+      logger.info('models', 'Saved provider key removed.', { provider, fallback: keyDetails[provider]?.environment?.variable || 'none' });
+    } catch (error) {
+      setModelAccessError(`The ${providerName(provider)} key could not be removed. Please try again.`);
+      logger.error('models', 'Saved provider key could not be removed.', { provider, error: error?.message });
     } finally {
       setSavingProvider(null);
     }
@@ -199,7 +249,7 @@ function ModelTab({ isOpen }) {
       {['openai', 'claude', 'gemini'].map(provider => (
         <div className="settings-field" key={`key-${provider}`}>
           <label className="settings-label">
-            {provider === 'claude' ? 'Anthropic' : provider === 'gemini' ? 'Google Gemini' : 'OpenAI'} API Key
+            {providerName(provider)} API Key
             {providerReady(provider) ? ' · connected' : ''}
           </label>
           <div className="settings-input-group">
@@ -208,7 +258,11 @@ function ModelTab({ isOpen }) {
               className="settings-input"
               value={keyDrafts[provider]}
               onChange={(event) => setKeyDrafts(prev => ({ ...prev, [provider]: event.target.value }))}
-              placeholder={apiKeyStatus[provider] ? 'Enter a replacement key' : 'Enter API key'}
+              placeholder={keyDetails[provider]?.saved
+                ? `${keyDetails[provider].saved.masked} saved · paste a replacement`
+                : keyDetails[provider]?.environment
+                  ? `Paste a key to take over from ${keyDetails[provider].environment.variable}`
+                  : 'Enter API key'}
             />
             <button
               type="button"
@@ -218,7 +272,18 @@ function ModelTab({ isOpen }) {
             >
               {savingProvider === provider ? 'Saving…' : 'Save'}
             </button>
+            {keyDetails[provider]?.saved && (
+              <button
+                type="button"
+                className="settings-btn"
+                disabled={savingProvider === provider}
+                onClick={() => removeProviderKey(provider)}
+              >
+                Remove
+              </button>
+            )}
           </div>
+          <p className="settings-hint">{describeKeySource(keyDetails[provider])}</p>
         </div>
       ))}
 

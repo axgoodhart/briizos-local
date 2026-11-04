@@ -3,7 +3,6 @@ import { COMPONENT_IDS, EDITABLE_PROPERTIES, TARGET_IDS, TARGET_REGISTRY } from 
 import { materializeThemeCss, parseThemeSource } from './themeSource';
 import themeContract from './themeContract.json';
 import postcss from './postcssBrowser';
-import { BUILT_IN_THEME_FILES } from '../themes/themeFiles';
 
 export const THEME_SCHEMA_VERSION = themeContract.version;
 export const EMPTY_THEME_LIBRARY = Object.freeze({ schemaVersion: THEME_SCHEMA_VERSION, themes: [] });
@@ -132,7 +131,7 @@ export function validateThemeDocument(input) {
   assertion(input.schemaVersion === 1 || input.schemaVersion === THEME_SCHEMA_VERSION, 'Theme schema version must be 1 or 2.');
   assertion(typeof input.id === 'string' && SAFE_ID.test(input.id) && input.id.length <= 128, 'Theme ID is invalid.');
   assertion(typeof input.name === 'string' && input.name.trim().length >= 1 && input.name.length <= 80, 'Theme name must be 1–80 characters.');
-  assertion(input.schemaVersion === 1 ? Object.hasOwn(BUILT_IN_THEME_FILES, input.baseThemeId) : isSafeIdentifier(input.baseThemeId), 'Theme selector context is invalid.');
+  assertion(isSafeIdentifier(input.baseThemeId), 'Theme selector context is invalid.');
   assertion(input.mode === 'dark' || input.mode === 'light', 'Theme mode is invalid.');
   assertion(Number.isSafeInteger(input.createdAt) && input.createdAt >= 0, 'Theme createdAt is invalid.');
   assertion(Number.isSafeInteger(input.updatedAt) && input.updatedAt >= 0, 'Theme updatedAt is invalid.');

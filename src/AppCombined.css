@@ -941,6 +941,38 @@
     --ui-controlbar-shadow: inset 0 0 8px var(--palette-white), inset 0 0 20px red;
     --ui-controlbar-filter: blur(0px) brightness(1) saturate(.35);
     --ui-controlbar-filter-hover: blur(0px) brightness(2) saturate(1);
+    --ui-terminal-bg: black;
+    --ui-terminal-fg: #e4f1dc;
+    --ui-terminal-cursor: var(--palette-accent-primary);
+    --ui-terminal-cursor-text: black;
+    --ui-terminal-selection: color-mix(in srgb, var(--palette-accent-primary) 35%, transparent);
+    --ui-terminal-font: 'SF Mono', ui-monospace, Menlo, monospace;
+    --ui-terminal-font-size: 12.5px;
+    --ui-terminal-padding: 6px 10px;
+    --ui-terminal-ansi-0: #5f6f67;
+    --ui-terminal-ansi-1: #ff7a8a;
+    --ui-terminal-ansi-2: #5ff2a6;
+    --ui-terminal-ansi-3: #f1d27a;
+    --ui-terminal-ansi-4: #7eb6f6;
+    --ui-terminal-ansi-5: #d79bff;
+    --ui-terminal-ansi-6: #6fe2e6;
+    --ui-terminal-ansi-7: #e4f1dc;
+    --ui-terminal-ansi-8: #87978f;
+    --ui-terminal-ansi-9: #ff9eab;
+    --ui-terminal-ansi-10: #9dffc9;
+    --ui-terminal-ansi-11: #ffe9a6;
+    --ui-terminal-ansi-12: #a9cdfa;
+    --ui-terminal-ansi-13: #e8c2ff;
+    --ui-terminal-ansi-14: #a6f3f5;
+    --ui-terminal-ansi-15: #ffffff;
+    --ui-widgetbar-pane-radius: var(--cc-radius-slight);
+    --ui-widgetbar-hairline: color-mix(in srgb, var(--palette-white) 22%, transparent);
+    --ui-widgetbar-hairline-hover: var(--palette-accent-primary);
+    --ui-widgetbar-grip: color-mix(in srgb, var(--palette-white) 45%, transparent);
+    --ui-widgetbar-empty-color: var(--palette-text-faint);
+    --ui-widget-bg: var(--layout-bg-panel);
+    --ui-tray-toggle-color: var(--palette-accent-primary);
+    --ui-tray-toggle-glow: drop-shadow(0 0 2px gold);
     --layout-bg-primary: black;
     --layout-bg-panel: black;
     --layout-bg-panel-header: black;
@@ -1136,6 +1168,29 @@
     --theme-components-overlays-organizermodal-tab-count-background-1bm8l: rgba(0, 200, 200, 0.2);
     --theme-components-overlays-organizermodal-to-box-shadow-n09w3: rgba(0, 0, 0, 0.2);
     --fdock-height: 52px;}
+/* Terminal colors for light themes; any theme section can override these tokens. */
+:root[data-theme-mode='light'] {
+    --ui-terminal-bg: #f6f7f3;
+    --ui-terminal-fg: #1d2421;
+    --ui-terminal-cursor-text: white;
+    --ui-terminal-ansi-0: #3b4540;
+    --ui-terminal-ansi-1: #c4283c;
+    --ui-terminal-ansi-2: #1f8a4c;
+    --ui-terminal-ansi-3: #9a6b00;
+    --ui-terminal-ansi-4: #2457b8;
+    --ui-terminal-ansi-5: #8a3fc1;
+    --ui-terminal-ansi-6: #137f86;
+    --ui-terminal-ansi-7: #6b7570;
+    --ui-terminal-ansi-8: #59635e;
+    --ui-terminal-ansi-9: #e0465a;
+    --ui-terminal-ansi-10: #2aa862;
+    --ui-terminal-ansi-11: #b98700;
+    --ui-terminal-ansi-12: #3a72d6;
+    --ui-terminal-ansi-13: #a65ad8;
+    --ui-terminal-ansi-14: #1a9aa2;
+    --ui-terminal-ansi-15: #1d2421;
+    --ui-widgetbar-hairline: color-mix(in srgb, black 22%, transparent);
+    --ui-widgetbar-grip: color-mix(in srgb, black 35%, transparent);}
 :root[data-theme='medieval-taurus'],
 :root[data-theme='caspian-sea'] {
     --fdock-height: 52px;
@@ -24938,7 +24993,8 @@ section.fw:has(.interaction-panel) {
     text-transform: uppercase;
     display: none;}
 /* ---------- Chameleon mode switch ---------- */
-.shell-mode-switch {
+.shell-mode-switch,
+.header-tray-toggles {
     display: inline-flex;
     align-items: center;
     gap: 2px;
@@ -24946,7 +25002,8 @@ section.fw:has(.interaction-panel) {
     border-radius: 999px;
     background: rgba(0, 0, 0, 0.35);
     border: 1px solid rgba(255, 255, 255, 0.1);}
-.shell-mode-option {
+.shell-mode-option,
+.header-tray-toggle {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -24962,13 +25019,16 @@ section.fw:has(.interaction-panel) {
     cursor: pointer;
     font-family: var(--ui-font-main, Chillax), sans-serif;
     transition: opacity 0.15s ease;}
-.shell-mode-option:hover {
+.shell-mode-option:hover,
+.header-tray-toggle:hover {
     opacity: 0.75;}
 /* Active state is opacity alone: 100% vs 50%. */
-.shell-mode-option.on {
+.shell-mode-option.on,
+.header-tray-toggle.on {
     opacity: 1;}
 /* SF Symbols glyphs (rectangle.split.3x1 / dock.rectangle) from SF Pro. */
-.shell-mode-glyph {
+.shell-mode-glyph,
+.header-tray-glyph {
     font-family: 'SF Pro Display', 'SF Pro', 'SF Pro Symbols', 'Apple Symbols', -apple-system, sans-serif;
     font-size: 0.95rem;
     line-height: 1;}
@@ -24981,9 +25041,210 @@ section.fw:has(.interaction-panel) {
     margin-left: 10px;
     -webkit-app-region: no-drag;}
 .app--vertical-header #settings-btn,
-.app--vertical-header .shell-mode-switch {
+.app--vertical-header .shell-mode-switch,
+.app--vertical-header .header-tray-toggles {
     margin-left: auto;
     margin-right: auto;}
+/* Header: layout switch and tray buttons stack in two columns beside the wordmark. */
+.app-header .shell-mode-switch.is-compact,
+.app-header .header-tray-toggles {
+    flex-direction: column;
+    gap: 0;
+    border-radius: var(--cc-radius-medium);}
+.app-header .header-tray-toggles {
+    -webkit-app-region: no-drag;}
+.header-tray-toggle {
+    padding: 0;}
+.header-tray-glyph {
+    color: var(--ui-tray-toggle-color);
+    transition: transform var(--cc-transition-small), filter var(--cc-transition-small);}
+.header-tray-toggle--widgetbar .header-tray-glyph {
+    transform: scaleY(-1);}
+.header-tray-toggle.on .header-tray-glyph {
+    filter: var(--ui-tray-toggle-glow);}
+.header-tray-toggle--controlbar.on .header-tray-glyph {
+    transform: rotate(180deg);}
+.header-tray-toggle--widgetbar.on .header-tray-glyph {
+    transform: none;}
+/* ---------- Widgetbar (bottom tray) ----------
+   Shares the Control Bar's theme tokens, so every theme dresses both trays alike. */
+.widgetbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 16;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: var(--widgetbar-height, 220px);
+    padding: 12px var(--cc-gap-large) var(--cc-gap-large);
+    overflow: hidden;
+    isolation: isolate;
+    pointer-events: auto;
+    transition: height .5s, padding .5s;}
+.widgetbar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--ui-controlbar-bg);
+    background-size: var(--ui-controlbar-bg-size, 400% 400%);
+    background-position: var(--ui-controlbar-bg-position, 0% 0%);
+    box-shadow: var(--ui-controlbar-shadow);
+    filter: var(--ui-controlbar-filter);
+    animation: backflow var(--ui-controlbar-bg-speed, 200s) linear infinite;
+    transition: filter .55s;
+    pointer-events: none;}
+.widgetbar.closed {
+    height: 0;
+    padding-block: 0;
+    pointer-events: none;}
+.widgetbar.closed::before {
+    animation: none;
+    filter: blur(100px);}
+.widgetbar__grip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 11px;
+    z-index: 1;
+    cursor: ns-resize;
+    touch-action: none;}
+.widgetbar__grip::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 44px;
+    height: 3px;
+    border-radius: var(--cc-radius-huge);
+    background: var(--ui-widgetbar-grip);
+    opacity: 0.6;
+    transform: translateX(-50%);
+    transition: opacity var(--cc-transition-small);}
+.widgetbar__grip:hover::after,
+body.is-widgetbar-dragging .widgetbar__grip::after {
+    opacity: 1;}
+.widgetbar__body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, calc(var(--widgetbar-split, 0.56) * 100%)) 9px minmax(0, 1fr);}
+.widgetbar__terminal {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--ui-widgetbar-pane-radius);
+    background: var(--ui-terminal-bg);}
+.widgetbar__choose {
+    margin: auto;
+    padding: var(--cc-gap-medium) var(--cc-gap-huge);
+    border: 1px solid var(--ui-widgetbar-hairline);
+    border-radius: var(--cc-radius-huge);
+    background: none;
+    color: var(--ui-terminal-fg);
+    font: inherit;
+    font-size: var(--cc-font-size-small);
+    cursor: pointer;}
+.widgetbar__choose:hover {
+    border-color: var(--ui-widgetbar-hairline-hover);}
+.widgetbar__split {
+    position: relative;
+    cursor: ew-resize;
+    touch-action: none;}
+.widgetbar__split::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--ui-widgetbar-hairline);
+    transform: translateX(-50%);
+    transition: background var(--cc-transition-small);}
+.widgetbar__split:hover::after,
+body.is-widgetbar-dragging .widgetbar__split:active::after {
+    background: var(--ui-widgetbar-hairline-hover);}
+.widgetbar__widgets {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    min-height: 0;}
+.widgetbar__widget-row {
+    display: flex;
+    gap: var(--cc-gap-large);
+    width: 100%;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;}
+.widgetbar__widget {
+    flex: 0 0 auto;
+    height: 100%;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: var(--ui-widgetbar-pane-radius);
+    background: var(--ui-widget-bg);}
+.widgetbar__widget-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;}
+.widgetbar__empty {
+    align-self: flex-end;
+    margin: 0 0 0 auto;
+    padding: var(--cc-gap-medium) var(--cc-gap-large);
+    color: var(--ui-widgetbar-empty-color);
+    font-size: var(--cc-font-size-small);
+    font-style: italic;}
+.widgetbar__build {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;}
+.widgetbar__build:hover,
+.widgetbar__build:focus-visible {
+    text-decoration: underline;}
+body.is-widgetbar-dragging {
+    user-select: none;}
+body.is-widgetbar-dragging iframe,
+body.is-widgetbar-dragging webview {
+    pointer-events: none;}
+/* ---------- Live terminal (Ghostty) ---------- */
+.live-terminal {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    background: var(--ui-terminal-bg);}
+.live-terminal__screen {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;}
+/* A recolored copy is built hidden on top of the visible one, then swapped in. */
+.live-terminal__layer {
+    position: absolute;
+    inset: 0;
+    padding: var(--ui-terminal-padding);
+    overflow: hidden;
+    outline: none;
+    caret-color: transparent;}
+.live-terminal__problem {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: var(--cc-gap-medium) var(--cc-gap-large);
+    color: var(--palette-text-faint);
+    font-size: var(--cc-font-size-small);}
 /* ---------- Windowed-only ambient extras ---------- */
 /* The Conversation background promoted to the whole app window while the
    grid is hidden. Sits behind every float window (z 21+), the dock, and the
@@ -28251,6 +28512,13 @@ display: flex;
     background: none;}
 .fo-term[data-running='true'] .fo-term__prompt {
     color: var(--fo-neon);}
+/* Island terminal cards keep their own type and text color inside the shared live terminal. */
+.fo-term__screen {
+    --ui-terminal-font: var(--fo-mono);
+    --ui-terminal-font-size: 10.5px;
+    --ui-terminal-padding: 2px 12px 6px;}
+:root:not([data-theme-mode='light']) .fo-term__screen {
+    --ui-terminal-fg: #d8f3df;}
 .fo-ansi-b { font-weight: 700; }
 .fo-ansi-dim { opacity: 0.6; }
 .fo-ansi-i { font-style: italic; }

@@ -179,16 +179,21 @@ function resolveModelConfig(requestedName) {
   };
 }
 
-function getApiKey(provider, modelEntry = null) {
-  switch (provider) {
-    case 'claude':
-      return process.env.ANTHROPIC_API_KEY || localDataService?.getProviderApiKey?.('claude') || '';
-    case 'openai':
-      return process.env.OPENAI_API_KEY || localDataService?.getProviderApiKey?.('openai') || '';
-    case 'gemini':
-      return process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || localDataService?.getProviderApiKey?.('gemini') || '';
-    default: return '';
-  }
+// ==== PROVIDER CREDENTIAL SOURCES ====
+const PROVIDER_ENV_VARS = { claude: ['ANTHROPIC_API_KEY'], openai: ['OPENAI_API_KEY'], gemini: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'] };
+
+// A key saved in Settings → Models wins; environment variables are the fallback.
+function resolveProviderCredential(provider) {
+  const variables = PROVIDER_ENV_VARS[provider];
+  if (!variables) return { key: '', source: null, variable: null };
+  const saved = localDataService?.getProviderApiKey?.(provider) || '';
+  if (saved) return { key: saved, source: 'saved', variable: null };
+  const variable = variables.find((name) => process.env[name]) || null;
+  return variable ? { key: process.env[variable], source: 'environment', variable } : { key: '', source: null, variable: null };
+}
+
+function getApiKey(provider) {
+  return resolveProviderCredential(provider).key;
 }
 
 function isGpt56Model(modelName) {
@@ -403,4 +408,6 @@ module.exports = {
   normalizeGpt56ReasoningEffort,
   DEFAULT_MODEL,
   setLocalDataService,
+  resolveProviderCredential,
+  PROVIDER_ENV_VARS,
 };

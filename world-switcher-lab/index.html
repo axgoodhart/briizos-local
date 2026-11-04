@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#050409">
+  <title>Worlds — briizOS interaction study</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <canvas id="atmosphere" aria-hidden="true"></canvas>
+  <div class="horizon" aria-hidden="true"></div>
+
+  <header class="page-header">
+    <div class="brand-mark" aria-hidden="true">
+      <span></span><span></span>
+    </div>
+    <div>
+      <h1>Worlds</h1>
+      <p>A briizOS interaction study</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="playground" aria-labelledby="playground-title">
+      <h2 id="playground-title" class="sr-only">Planet world switcher</h2>
+
+      <div class="world-switcher" data-active="all">
+        <div class="orbit orbit-one" aria-hidden="true"></div>
+        <div class="orbit orbit-two" aria-hidden="true"></div>
+
+        <div class="constellation" role="group" aria-label="Choose a world">
+          <button class="world world-home" type="button" data-world="home" aria-pressed="false" aria-label="Focus the Home world">
+            <span class="world-aura" aria-hidden="true"></span>
+            <span class="planet-sphere" aria-hidden="true"></span>
+            <span class="world-label" aria-hidden="true">Home</span>
+          </button>
+
+          <button class="world world-music" type="button" data-world="music" aria-pressed="false" aria-label="Focus the Music world">
+            <span class="world-aura" aria-hidden="true"></span>
+            <span class="planet-sphere" aria-hidden="true"></span>
+            <span class="world-label" aria-hidden="true">Music</span>
+          </button>
+
+          <button class="world world-school" type="button" data-world="school" aria-pressed="false" aria-label="Focus the School world">
+            <span class="world-aura" aria-hidden="true"></span>
+            <span class="planet-sphere" aria-hidden="true"></span>
+            <span class="world-label" aria-hidden="true">School</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="playground-footer">
+    <p class="state-copy" aria-live="polite">
+      <span class="state-light" aria-hidden="true"></span>
+      <span id="state-text">All worlds at rest</span>
+    </p>
+    <p class="interaction-hint">Choose a planet <span>·</span> choose it again to release</p>
+    <div class="controls" aria-label="Playground controls">
+      <button id="reset-worlds" type="button" disabled>Reset cluster</button>
+      <span class="control-divider" aria-hidden="true"></span>
+      <button id="motion-toggle" type="button" aria-pressed="true">Pause drift</button>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>

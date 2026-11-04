@@ -440,22 +440,7 @@ function ControlBar({
   return (
     <nav className={`control-bar-dock control-bar-dock--${dockStyle} control-bar-dock--${orientation}`} aria-label="Control dock">
 
-      <button
-        type="button"
-        className={`cb-toggle cb-toggle--control-bar ${controlBarOpen ? 'active' : ''}`}
-        id="controlBarToggle"
-        data-dock-item="controlBar"
-        onClick={onToggleControlBar}
-        title="Show Control Bar"
-        aria-label="Control Bar"
-        aria-pressed={controlBarOpen}
-        {...dockItemProps('controlBar')}
-      >
-        <FolderTabShape />
-        <span className="cb-icon" id="controlBar-icon">􂞹</span>
-        <span className="cb-label">Ctrl Bar</span>
-      </button>
-
+      {/* The Control Bar launcher moved beside the layout switch in the header (App.jsx). */}
       <div className="control-bar-dock__scroll" role="group" aria-label="Dock applications">
       <button
         type="button"

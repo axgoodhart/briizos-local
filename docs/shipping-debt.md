@@ -70,6 +70,16 @@ naming) are built to shipped standards immediately and never appear here.
 - **Ship-grade fix:** keep `logger.js` as the single choke point and add a
   rotating file sink under `app.getPath('logs')` when `app.isPackaged`.
 
+### 7. Live terminals load node-pty straight from `node_modules`
+- **Where:** `electron/terminal-pty.js` (`require('node-pty')`), `package.json` `postinstall`
+- **Today:** node-pty 1.1.0 runs from its bundled macOS prebuilds. npm skips
+  its install script, so `postinstall` marks `prebuilds/darwin-*/spawn-helper`
+  executable; without that, every shell fails to open with `posix_spawnp failed`.
+- **Ship-grade fix:** when the packaging pipeline (#4) lands, list
+  `node_modules/node-pty/**` in electron-builder `asarUnpack`, and include
+  `pty.node` and `spawn-helper` in code signing and notarization (#5).
+- **Watch out:** the shells inherit the full Electron environment (#3).
+
 ## Resolved
 
 _(none yet)_

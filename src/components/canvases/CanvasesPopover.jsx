@@ -17,6 +17,7 @@ function CanvasesPopover({
   onSetFormFactor,
   onSetRenderEngine,
   anchorRef,
+  startCreating = false, // opens straight into the new-canvas flow (Widgetbar "Build one?")
 }) {
   const popoverRef = useRef(null);
   const [newFlowOpen, setNewFlowOpen] = useState(false);
@@ -129,6 +130,10 @@ function CanvasesPopover({
   useEffect(() => {
     if (!isOpen) setNewFlowOpen(false);
   }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && startCreating) setNewFlowOpen(true);
+  }, [isOpen, startCreating]);
 
   if (!isOpen) return null;
 

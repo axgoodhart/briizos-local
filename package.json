@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "dev:debug": "concurrently \"vite\" \"wait-on http://localhost:5173 && LOG_LEVEL=debug electron .\"",
-    "postinstall": "electron-rebuild -f -w better-sqlite3 && npm run helper:build",
+    "postinstall": "electron-rebuild -f -w better-sqlite3 && chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper && npm run helper:build",
     "helper:build": "bash scripts/build-briizy-helper.sh",
     "helper:rebuild": "FORCE=1 bash scripts/build-briizy-helper.sh",
     "build": "vite build",
@@ -42,9 +42,11 @@
     "electron": "^40.1.0",
     "face-api.js": "^0.22.2",
     "firebase": "^12.8.0",
+    "ghostty-web": "0.4.0",
     "gsap": "^3.14.2",
     "js-yaml": "^4.1.1",
     "mammoth": "^1.11.0",
+    "node-pty": "1.1.0",
     "ogl": "^1.0.11",
     "openai": "^6.15.0",
     "pdf-parse": "^1.1.1",
@@ -71,5 +73,15 @@
     "vite": "^6.0.5",
     "vitest": "^4.1.10",
     "wait-on": "^8.0.1"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "electron@40.10.6": true,
+    "esbuild@0.25.12": true,
+    "node-pty@1.1.0": true,
+    "prisma@7.10.1": true,
+    "protobufjs@7.6.6": true,
+    "@firebase/util@1.15.3": true,
+    "@prisma/engines@7.10.1": true
   }
 }

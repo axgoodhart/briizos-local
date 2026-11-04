@@ -1,6 +1,6 @@
 /**
  * Islands workspace services: files made inside briizOS, read-only previews
- * of referenced files, dated archives, and terminal cards.
+ * of referenced files and dated archives. Terminal cards use terminal-pty.js.
  *
  * Files brought in from elsewhere are never moved, edited, or deleted here.
  * Files made inside briizOS live under userData/Islands/ and belong
@@ -9,19 +9,16 @@
 const path = require('path');
 const fs = require('fs/promises');
 const os = require('os');
-const { spawn, execFile } = require('child_process');
+const { execFile } = require('child_process');
 const { app, shell } = require('electron');
 const { logger } = require('./logger');
 const { buildFileRecord } = require('./island-fs');
 const { registerIslandPreviewRuntime, stopAllPreviews } = require('./island-preview-runtime');
+const { closeAllTerminals } = require('./terminal-pty');
 
 // ==== LIMITS ====
 const PREVIEW_MAX_BYTES = 400000;          // text preview cap for a card
 const OWNED_WRITE_MAX_BYTES = 5000000;     // in-app documents
-const TERMINAL_BUFFER_MAX = 200000;        // characters kept per terminal card for replay
-const TERMINAL_COLS = 120;
-const TERMINAL_ROWS = 40;
-const CWD_MARK = '\u001fISLAND_CWD:';
 
 function ownedRoot() {
   return path.join(app.getPath('userData'), 'Islands');
@@ -175,146 +172,8 @@ async function archiveIsland({ islandName, filePaths = [] }) {
   return result;
 }
 
-/* ── Terminal cards ────────────────────────────────────────────────── */
-
-const sessions = new Map(); // cardId → { child, cwd, buffer, command, startedAt }
-
-function userShell() {
-  return process.env.SHELL && process.env.SHELL.startsWith('/') ? process.env.SHELL : '/bin/zsh';
-}
-
-function emit(sender, channel, payload) {
-  if (sender && !sender.isDestroyed()) sender.send(channel, payload);
-}
-
-// `total` counts every character ever sent, so a card can join mid-stream without repeating output.
-function appendBuffer(session, text) {
-  session.buffer += text;
-  session.total = (session.total || 0) + text.length;
-  if (session.buffer.length > TERMINAL_BUFFER_MAX) session.buffer = session.buffer.slice(-TERMINAL_BUFFER_MAX);
-}
-
-async function resolveCwd(cwd) {
-  const candidate = cwd ? path.resolve(String(cwd).replace(/^~(?=$|\/)/, os.homedir())) : os.homedir();
-  try {
-    const stat = await fs.stat(candidate);
-    return stat.isDirectory() ? candidate : os.homedir();
-  } catch {
-    return os.homedir();
-  }
-}
-
-function quote(value) {
-  return `'${String(value).replace(/'/g, `'\\''`)}'`;
-}
-
-async function terminalRun(sender, { cardId, command, cwd, label }) {
-  const existing = sessions.get(cardId);
-  if (existing?.child) {
-    if (existing.child.stdin.writable) existing.child.stdin.write(`${command}\n`);
-    return { ok: true, forwarded: true };
-  }
-  const workDir = await resolveCwd(cwd || existing?.cwd);
-  const shell = userShell();
-  const script = `stty cols ${TERMINAL_COLS} rows ${TERMINAL_ROWS} 2>/dev/null; cd ${quote(workDir)} && { ${command}\n}; __s=$?; printf '\\n${CWD_MARK}%s\\n' "$PWD"; exit $__s`;
-  // `script` gives the command a real terminal, so tools print colors and progress as they would in Terminal.
-  const child = spawn('/usr/bin/script', ['-q', '/dev/null', shell, '-ilc', script], {
-    cwd: workDir,
-    env: { ...process.env, TERM: 'xterm-256color', COLUMNS: String(TERMINAL_COLS), LINES: String(TERMINAL_ROWS), FORCE_COLOR: '1' },
-    detached: true,
-  });
-  const session = existing || { buffer: '', cwd: workDir };
-  Object.assign(session, { child, cwd: workDir, command, startedAt: Date.now() });
-  sessions.set(cardId, session);
-  const header = `\u001b[2m${workDir.replace(os.homedir(), '~')}\u001b[0m $ ${command}\r\n`;
-  appendBuffer(session, header);
-  emit(sender, 'island-terminal-data', { cardId, data: header, total: session.total });
-  emit(sender, 'island-terminal-state', { cardId, running: true, command, cwd: workDir });
-  logger.info('island.terminal', `Terminal card “${label || 'Terminal'}” started a command`, { command, folder: workDir });
-
-  const onData = (chunk) => {
-    let text = chunk.toString('utf8');
-    const markAt = text.indexOf(CWD_MARK);
-    if (markAt >= 0) {
-      const end = text.indexOf('\n', markAt);
-      const found = text.slice(markAt + CWD_MARK.length, end < 0 ? undefined : end).replace(/\r/g, '').trim();
-      if (found) session.cwd = found;
-      text = text.slice(0, markAt) + (end < 0 ? '' : text.slice(end + 1));
-    }
-    if (!text) return;
-    appendBuffer(session, text);
-    emit(sender, 'island-terminal-data', { cardId, data: text, total: session.total });
-  };
-  child.stdout.on('data', onData);
-  child.stderr.on('data', onData);
-  child.on('close', (code, signal) => {
-    if (session.child !== child) return;
-    session.child = null;
-    const note = signal ? `\r\n\u001b[2m[stopped]\u001b[0m\r\n` : `\r\n\u001b[2m[exit ${code}]\u001b[0m\r\n`;
-    appendBuffer(session, note);
-    emit(sender, 'island-terminal-data', { cardId, data: note, total: session.total });
-    emit(sender, 'island-terminal-state', { cardId, running: false, exitCode: code, cwd: session.cwd });
-    const level = code === 0 || signal ? 'info' : 'warn';
-    logger[level]('island.terminal', signal
-      ? `Terminal card “${label || 'Terminal'}” command was stopped`
-      : `Terminal card “${label || 'Terminal'}” command finished with exit code ${code}`, {
-      command,
-      folder: session.cwd,
-      exitCode: code,
-      ranFor: `${Math.round((Date.now() - session.startedAt) / 1000)}s`,
-    });
-  });
-  child.on('error', (error) => {
-    logger.error('island.terminal', `Terminal card “${label || 'Terminal'}” could not start its command`, { command, problem: error.message });
-    emit(sender, 'island-terminal-state', { cardId, running: false, error: error.message, cwd: session.cwd });
-  });
-  return { ok: true, cwd: workDir };
-}
-
-function terminalStop({ cardId, label }) {
-  const session = sessions.get(cardId);
-  if (!session?.child) return { ok: true, running: false };
-  try {
-    process.kill(-session.child.pid, 'SIGTERM');
-  } catch {
-    session.child.kill('SIGTERM');
-  }
-  const child = session.child;
-  setTimeout(() => {
-    if (session.child === child) {
-      try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
-    }
-  }, 3000);
-  logger.info('island.terminal', `Stopping the command in terminal card “${label || 'Terminal'}”`, { command: session.command });
-  return { ok: true };
-}
-
-function terminalSnapshot({ cardId }) {
-  const session = sessions.get(cardId);
-  return {
-    buffer: session?.buffer || '',
-    total: session?.total || 0,
-    running: !!session?.child,
-    command: session?.command || '',
-    cwd: session?.cwd || null,
-  };
-}
-
-function terminalClear({ cardId }) {
-  const session = sessions.get(cardId);
-  if (session) session.buffer = '';
-  return { ok: true, total: session?.total || 0 };
-}
-
-function stopAllTerminals() {
-  sessions.forEach((session) => {
-    if (!session.child) return;
-    try { process.kill(-session.child.pid, 'SIGTERM'); } catch { /* already gone */ }
-  });
-}
-
 function stopAllIslandProcesses() {
-  stopAllTerminals();
+  closeAllTerminals();
   stopAllPreviews();
 }
 
@@ -374,12 +233,8 @@ function registerIslandWorkspace({ ipcMain }) {
   ipcMain.handle('island-owned-write', async (_event, filePath, content) => writeOwnedFile(filePath, content));
   ipcMain.handle('island-file-preview', async (_event, filePath, maxBytes) => readTextPreview(filePath, maxBytes));
   ipcMain.handle('island-archive-island', async (_event, input) => archiveIsland(input || {}));
-  ipcMain.handle('island-terminal-run', async (event, input) => terminalRun(event.sender, input || {}));
-  ipcMain.handle('island-terminal-stop', async (_event, input) => terminalStop(input || {}));
-  ipcMain.handle('island-terminal-snapshot', async (_event, input) => terminalSnapshot(input || {}));
-  ipcMain.handle('island-terminal-clear', async (_event, input) => terminalClear(input || {}));
   registerIslandPreviewRuntime({ ipcMain });
   return stopAllIslandProcesses;
 }
 
-module.exports = { registerIslandWorkspace, stopAllTerminals, stopAllIslandProcesses };
+module.exports = { registerIslandWorkspace, stopAllIslandProcesses };

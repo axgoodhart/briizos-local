@@ -20,7 +20,7 @@
 
 let colIdCounter = 0;
 
-export const NEW_PANEL_WIDTH = 20;
+export const NEW_PANEL_WIDTH = 44;
 
 function nextColId() {
   return `col-${Date.now()}-${colIdCounter++}`;

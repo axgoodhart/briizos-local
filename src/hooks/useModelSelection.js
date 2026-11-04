@@ -1,53 +1,63 @@
 // useModelSelection.js
 import { useState, useEffect, useCallback } from 'react';
+import logger from '../lib/logger';
+
+const NO_KEYS = { anthropic: false, openai: false, google: false, codex: false };
 
 export function useModelSelection() {
   const [models, setModels] = useState([]);
-  const [apiKeyStatus, setApiKeyStatus] = useState({ anthropic: false, openai: false, google: false, codex: false });
+  const [apiKeyStatus, setApiKeyStatus] = useState(NO_KEYS);
   const [selectedModel, setSelectedModel] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Fetch models and API key status on mount
-  useEffect(() => {
-    async function load() {
-      try {
-        const [modelList, keyStatus, savedModel] = await Promise.all([
-          window.api.getModels(),
-          window.api.checkApiKeys(),
-          window.api.localData.settings.get('selected_model'),
-        ]);
-        setModels(modelList || []);
-        setApiKeyStatus(keyStatus || {});
-        // If no model selected yet, or selected model no longer exists, pick first available
-        if (modelList?.length > 0) {
-          const stored = savedModel?.value || null;
-          const storedProfile = modelList.find(m => m.name === stored);
-          const stillAvailable = storedProfile && keyStatus?.[storedProfile.provider] === true;
-          if (!stored || !stillAvailable) {
-            const firstAvailable = modelList.find(model => keyStatus?.[model.provider] === true)?.name || null;
-            setSelectedModel(firstAvailable);
-            if (firstAvailable) await window.api.localData.settings.set('selected_model', firstAvailable);
-          } else {
-            setSelectedModel(stored);
-          }
-        }
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
+  // Reads models + key status and keeps the selected model one whose provider has a key.
+  const refresh = useCallback(async (reason) => {
+    try {
+      const [modelList, keyStatus, savedModel] = await Promise.all([
+        window.api.getModels(),
+        window.api.checkApiKeys(),
+        window.api.localData.settings.get('selected_model'),
+      ]);
+      const list = modelList || [];
+      const keys = keyStatus || {};
+      setModels(list);
+      setApiKeyStatus(keys);
+      const stored = savedModel?.value || null;
+      const storedProfile = list.find((m) => m.name === stored);
+      let next = storedProfile && keys[storedProfile.provider] === true ? stored : null;
+      if (!next && list.length) {
+        next = list.find((model) => keys[model.provider] === true)?.name || null;
+        if (next) await window.api.localData.settings.set('selected_model', next);
       }
+      setSelectedModel(next);
+      if (reason) {
+        logger.info('models', 'Chat re-read which providers have keys.', {
+          reason,
+          selectedModel: next,
+          providersWithKeys: Object.keys(keys).filter((name) => keys[name]),
+        });
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
     }
-    load();
   }, []);
 
+  useEffect(() => { refresh(null); }, [refresh]);
+
+  // A key saved in Settings → Models, or a Codex sign-in change, refreshes open chats in place.
   useEffect(() => {
-    if (typeof window.api?.onCodexAuthChanged !== 'function') return undefined;
-    return window.api.onCodexAuthChanged(async () => {
-      const status = await window.api.checkApiKeys();
-      setApiKeyStatus(status || {});
-    });
-  }, []);
+    const unsubscribers = [];
+    if (typeof window.api?.onProviderKeysChanged === 'function') {
+      unsubscribers.push(window.api.onProviderKeysChanged(() => refresh('provider key saved')));
+    }
+    if (typeof window.api?.onCodexAuthChanged === 'function') {
+      unsubscribers.push(window.api.onCodexAuthChanged(() => refresh('codex sign-in changed')));
+    }
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe?.());
+  }, [refresh]);
 
   // Select a model — persist to briizos.db.
   const selectModel = useCallback((modelName) => {

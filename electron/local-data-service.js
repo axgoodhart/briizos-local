@@ -43,6 +43,7 @@ const SETTING_KEYS = new Set([
   'ambient_workspace',
   'briizy_quick_chat_session',
   'stylofact_split',
+  'widgetbar',
 ]);
 const SHELL_MODES = ['grid', 'windowed', 'hybrid'];
 const AMBIENT_WINDOW_FIELDS = ['id', 'app', 'title', 'x', 'y', 'width', 'height', 'z', 'minimized', 'closed', 'filled', 'prevBounds'];
@@ -460,6 +461,14 @@ class LocalDataService extends EventEmitter {
       v.object(value, key, ['provider', 'providers', 'snapshots', 'chatBackground', 'chatBgBlur', 'themeChatBackgrounds']);
       return value;
     }
+    if (key === 'widgetbar') {
+      v.object(value, key, ['folder', 'height', 'split']);
+      return {
+        folder: value.folder == null || value.folder === '' ? null : v.string(value.folder, `${key}.folder`, { max: 1000 }),
+        height: value.height == null ? null : v.number(value.height, `${key}.height`, { min: 60, max: 4000 }),
+        split: value.split == null ? null : v.number(value.split, `${key}.split`, { min: 0.05, max: 0.95 }),
+      };
+    }
     if (key === 'stylofact_split') {
       v.object(value, key, ['folder', 'address', 'autoStart']);
       return {
@@ -617,6 +626,16 @@ class LocalDataService extends EventEmitter {
   getProviderApiKey(provider) {
     provider = v.oneOf(provider, 'provider', ['openai', 'claude', 'gemini']);
     return this.getSecret(`provider.${provider}`);
+  }
+
+  deleteProviderApiKey(provider) {
+    provider = v.oneOf(provider, 'provider', ['openai', 'claude', 'gemini']);
+    return this.deleteSecret(`provider.${provider}`);
+  }
+
+  getProviderKeyInfo(provider) {
+    provider = v.oneOf(provider, 'provider', ['openai', 'claude', 'gemini']);
+    return this.getSecretInfo(`provider.${provider}`);
   }
 
   getProviderKeyStatus() {
@@ -4398,6 +4417,21 @@ class LocalDataService extends EventEmitter {
       v.fail('ENCRYPTION_UNAVAILABLE', 'Secure local encryption is not available');
     }
     return this.safeStorage.decryptString(row.encrypted_value);
+  }
+
+  getSecretInfo(key) {
+    this._assertReady();
+    key = v.identifier(key, 'secret key');
+    const row = this.db.prepare('SELECT updated_at, revision FROM secrets WHERE key = ?').get(key);
+    return row ? { updatedAt: row.updated_at, revision: row.revision } : null;
+  }
+
+  deleteSecret(key) {
+    key = v.identifier(key, 'secret key');
+    return this._write('settings', () => {
+      const result = this.db.prepare('DELETE FROM secrets WHERE key = ?').run(key);
+      return { key, deleted: result.changes > 0 };
+    });
   }
 
   // ------------------------------------------------------------------

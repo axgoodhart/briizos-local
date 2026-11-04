@@ -1,92 +1,32 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
-import { onTerminal, runTerminal, stopTerminal } from '../store';
+import { useState } from 'react';
+import { islandTerminalId, runTerminal, stopTerminal, terminalCwd } from '../store';
 import { GLYPH } from '../catalog';
-import { createAnsi, feedAnsi } from './ansi';
+import LiveTerminal from '../../terminal/LiveTerminal';
+import logger from '../../../lib/logger';
 
 function shortPath(path = '') {
   return path.replace(/^\/Users\/[^/]+/, '~');
 }
 
 export default function TerminalCard({ island, card, terminal }) {
-  const ansi = useRef(createAnsi());
-  const seen = useRef(0);
-  const outRef = useRef(null);
-  const stick = useRef(true);
-  const frame = useRef(0);
-  const [, redraw] = useReducer((n) => n + 1, 0);
-  const [input, setInput] = useState('');
-  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [viewKey, setViewKey] = useState(0);
   const running = !!terminal?.running;
-  const cwd = terminal?.cwd || card.data.cwd || island.rootPath || '~';
+  const sessionId = islandTerminalId(card.id);
+  const cwd = terminal?.cwd || terminalCwd(island.id, card.id) || '~';
 
-  useEffect(() => {
-    let ready = false;
-    const queue = [];
-    const schedule = () => {
-      cancelAnimationFrame(frame.current);
-      frame.current = requestAnimationFrame(redraw);
-    };
-    const take = (data, total) => {
-      const start = total - data.length;
-      if (total <= seen.current) return;
-      feedAnsi(ansi.current, start < seen.current ? data.slice(seen.current - start) : data);
-      seen.current = total;
-      schedule();
-    };
-    const off = onTerminal(card.id, (data, total) => (ready ? take(data, total) : queue.push([data, total])));
-    (window.api.islandTerminalSnapshot?.({ cardId: card.id }) || Promise.resolve(null)).then((snap) => {
-      ansi.current = feedAnsi(createAnsi(), snap?.buffer || '');
-      seen.current = snap?.total || 0;
-      ready = true;
-      queue.splice(0).forEach(([data, total]) => take(data, total));
-      redraw();
-    });
-    return () => { off(); cancelAnimationFrame(frame.current); };
-  }, [card.id]);
-
-  useEffect(() => {
-    const el = outRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  });
-
-  const submit = () => {
-    const command = input.trim();
-    if (!command) return;
-    runTerminal(island.id, card.id, command);
-    setInput('');
-    setHistoryIndex(-1);
-  };
-
-  const history = card.data.history || [];
-  const onKeyDown = (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); submit(); }
-    if (e.key === 'ArrowUp' && history.length) {
-      e.preventDefault();
-      const next = Math.min(history.length - 1, historyIndex + 1);
-      setHistoryIndex(next);
-      setInput(history[next]);
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      const next = historyIndex - 1;
-      setHistoryIndex(Math.max(-1, next));
-      setInput(next < 0 ? '' : history[next]);
-    }
-    if (e.key === 'c' && e.ctrlKey && running) { e.preventDefault(); stopTerminal(island.id, card.id); }
-  };
-
-  const clear = () => {
-    window.api.islandTerminalClear?.({ cardId: card.id });
-    ansi.current = createAnsi();
-    redraw();
+  const clear = async () => {
+    await window.api.terminalClear?.({ id: sessionId });
+    setViewKey((k) => k + 1);
+    if (!running) window.api.terminalWrite?.({ id: sessionId, data: '\u000c' });
+    logger.info('island.terminal', `Cleared the terminal card “${card.title}”`, { island: island.name });
   };
 
   return (
     <div className="fo-term" data-running={running ? 'true' : undefined}>
       <div className="fo-term__bar">
-        <span className="fo-term__cwd" title={cwd}>{shortPath(cwd)}</span>
+        <span className="fo-term__cwd" title={cwd}>{shortPath(cwd)}{running && terminal?.program ? ` · ${terminal.program}` : ''}</span>
         {running ? (
-          <button type="button" className="fo-icon-btn" onClick={() => stopTerminal(island.id, card.id)} title="Stop">
+          <button type="button" className="fo-icon-btn" onClick={() => stopTerminal(island.id, card.id)} title="Stop (Control-C)">
             <span className="fo-glyph">{GLYPH.stop}</span>
           </button>
         ) : card.data.command ? (
@@ -98,36 +38,15 @@ export default function TerminalCard({ island, card, terminal }) {
           <span className="fo-glyph">{GLYPH.trash}</span>
         </button>
       </div>
-      <div
-        ref={outRef}
-        className="fo-term__out"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
-        }}
-      >
-        {ansi.current.lines.map((line, i) => (
-          // eslint-disable-next-line react/no-array-index-key
-          <div key={i} className="fo-term__line">
-            {line.length ? line.map((seg, j) => (
-              // eslint-disable-next-line react/no-array-index-key
-              <span key={j} className={seg.s ? seg.s.split(' ').map((c) => `fo-ansi-${c}`).join(' ') : undefined}>{seg.t}</span>
-            )) : ' '}
-          </div>
-        ))}
-      </div>
-      <label className="fo-term__input">
-        <span className="fo-term__prompt">{running ? '›' : '$'}</span>
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKeyDown}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          placeholder={card.data.command && !running ? card.data.command : ''}
-        />
-      </label>
+      <LiveTerminal
+        key={viewKey}
+        sessionId={sessionId}
+        kind="island"
+        label={`${island.name} · ${card.title}`}
+        cwd={terminalCwd(island.id, card.id)}
+        logCategory="island.terminal"
+        className="fo-term__screen"
+      />
     </div>
   );
 }

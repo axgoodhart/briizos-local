@@ -17,6 +17,6 @@ The long-term token model is intentionally not decided here. Do not create a tok
 
 ## Recovery material
 
-The former complete per-theme CSS files remain under `src/themes/` for recovery and saved-theme compatibility. They are not the runtime source for built-in themes. The full split-era stylesheet and its documentation are preserved in `docs/theme-archive/`.
+The former complete per-theme CSS files are gone from `src/`; a new custom theme starts from its base theme's `:root[data-theme]` section of the master stylesheet. The full split-era stylesheet and its documentation are preserved in `docs/theme-archive/` and in git history.
 
 Saved custom themes may still layer their own CSS over the master stylesheet so existing personal work remains available. Any later migration must preserve those saved documents before changing their format.

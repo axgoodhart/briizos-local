@@ -3,6 +3,7 @@
 // Spec: docs/island-desks/DECISIONS.md
 import { useSyncExternalStore, useCallback, useEffect } from 'react';
 import logger from '../../lib/logger';
+import { onTerminalState } from '../../lib/terminalSessions';
 import {
   ACCENTS, CARD_TEMPLATES, CARD_TYPES, DEFAULT_SHIP_STEPS, DEFAULT_STAGES, GRID, ISLAND_HEAD, ISLAND_MIN,
   ISLAND_PAD, ISLAND_RAIL, ISLAND_SHAPES, ISLAND_TEMPLATES, ISLAND_VIEWS, CARD_MIN, LOD_SUMMARY, PROJECT_QUESTIONS, cardType,
@@ -373,8 +374,7 @@ export function attach() {
   attached += 1;
   if (attached > 1) return;
   if (!S.loaded || stale) load();
-  unsubscribers.push(window.api.onIslandTerminalData?.(onTerminalData) || (() => {}));
-  unsubscribers.push(window.api.onIslandTerminalState?.(onTerminalState) || (() => {}));
+  unsubscribers.push(onTerminalState(onLiveTerminalState));
   unsubscribers.push(window.api.onIslandHuntProgress?.(onHuntProgress) || (() => {}));
   unsubscribers.push(window.api.localData?.onChanged?.(onDataChanged) || (() => {}));
   fileTimer = setInterval(checkFiles, FILE_CHECK_EVERY_MS);
@@ -842,6 +842,7 @@ export function deleteIsland(id) {
   });
   if (S.ui.panelIslandId === id) setUi({ panel: null, panelIslandId: null }, false);
   if (S.ui.selection?.islandId === id) setUi({ selection: null }, false);
+  island.cards.filter((c) => c.kind === 'terminal').forEach((c) => window.api.terminalClose?.({ id: islandTerminalId(c.id) }));
   emit();
   scheduleSave(true);
   log('info', 'island.island', `Deleted the island “${island.name}”. Files you brought in were not touched; they stay where they are on your Mac.`, {
@@ -968,7 +969,7 @@ export function removeCard(islandId, cardId) {
     const cards = current.cards.filter((c) => c.id !== cardId);
     return { ...current, cards, mainCardId: wasMain ? (cards[0]?.id || null) : current.mainCardId };
   });
-  if (card.kind === 'terminal') window.api.islandTerminalStop?.({ cardId, label: card.title });
+  if (card.kind === 'terminal') window.api.terminalClose?.({ id: islandTerminalId(cardId) });
   if (card.kind === 'webview') window.api.islandPreviewRelease?.({ cardId, reason: 'the card was removed' });
   if (S.ui.selection?.cardId === cardId) select({ islandId });
   addEntry(islandId, 'card', `Removed the ${cardType(card.kind).label} card “${card.title}”.`);
@@ -1299,35 +1300,37 @@ export async function archiveIsland(islandId) {
 }
 
 /* ── Terminal cards ────────────────────────────────────────────────── */
+// Each terminal card owns one live shell (electron/terminal-pty.js); `running` means a program is in the foreground.
 
-const terminalListeners = new Map(); // cardId → Set(fn)
+export const islandTerminalId = (cardId) => `island:${cardId}`;
 
-export function onTerminal(cardId, fn) {
-  if (!terminalListeners.has(cardId)) terminalListeners.set(cardId, new Set());
-  terminalListeners.get(cardId).add(fn);
-  return () => terminalListeners.get(cardId)?.delete(fn);
-}
-
-function onTerminalData({ cardId, data, total }) {
-  terminalListeners.get(cardId)?.forEach((fn) => fn(data, total));
-}
-
-function onTerminalState(payload) {
-  S.terminals = { ...S.terminals, [payload.cardId]: { ...(S.terminals[payload.cardId] || {}), ...payload } };
+function onLiveTerminalState(state) {
+  if (!state?.id?.startsWith('island:')) return;
+  const cardId = state.id.slice('island:'.length);
+  S.terminals = {
+    ...S.terminals,
+    [cardId]: { ...(S.terminals[cardId] || {}), running: !!state.busy, alive: !!state.alive, program: state.program || '', cwd: state.cwd || S.terminals[cardId]?.cwd || null },
+  };
   emit();
+}
+
+export function terminalCwd(islandId, cardId) {
+  const card = getCard(islandId, cardId);
+  const island = getIsland(islandId);
+  return card?.data.cwd || S.terminals[cardId]?.cwd || island?.rootPath || '';
 }
 
 export async function runTerminal(islandId, cardId, command) {
   const card = getCard(islandId, cardId);
   const island = getIsland(islandId);
   if (!card || !command.trim()) return;
-  const cwd = card.data.cwd || S.terminals[cardId]?.cwd || island.rootPath || '';
+  const cwd = terminalCwd(islandId, cardId);
   updateCardData(islandId, cardId, (data) => ({
     command: command.trim(),
     history: dedupe([command.trim(), ...(data.history || [])]).slice(0, 50),
   }));
   try {
-    const result = await window.api.islandTerminalRun({ cardId, command: command.trim(), cwd, label: `${island.name} · ${card.title}` });
+    const result = await window.api.terminalRun({ id: islandTerminalId(cardId), kind: 'island', command: command.trim(), cwd, label: `${island.name} · ${card.title}` });
     if (result?.cwd && !card.data.cwd) updateCardData(islandId, cardId, { cwd: result.cwd });
   } catch (error) {
     toast('The terminal could not run that');
@@ -1336,8 +1339,7 @@ export async function runTerminal(islandId, cardId, command) {
 }
 
 export function stopTerminal(islandId, cardId) {
-  const card = getCard(islandId, cardId);
-  window.api.islandTerminalStop?.({ cardId, label: card?.title });
+  window.api.terminalInterrupt?.({ id: islandTerminalId(cardId) });
 }
 
 export async function restartTerminal(islandId, cardId) {

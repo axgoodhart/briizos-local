@@ -1,6 +1,5 @@
 import postcss from './postcssBrowser';
 import selectorParser from 'postcss-selector-parser';
-import { getBuiltInThemeCss } from '../themes/themeFiles';
 import structuralCss from '../AppCombined.css?raw';
 import { rulesForOverrides } from './themeRuntime';
 
@@ -120,10 +119,32 @@ export function getThemeSourceIndex(cssText) {
   return { ...appearance, variables: [...variables.values()].sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const themeSelector = (id) => new RegExp(`:root\\s*\\[data-theme\\s*=\\s*["']?${escapeRegExp(id)}["']?\\s*\\]`);
+
+// A built-in theme's source is its named :root[data-theme] section of AppCombined.css; default has no section.
+export function builtInThemeCss(id = 'default') {
+  const marker = `/* briizOS theme-context: ${id} */\n`;
+  if (id === 'default') return marker;
+  const matches = themeSelector(id);
+  const parts = [];
+  for (const node of sourceEntry(structuralCss).root.nodes) {
+    if (node.type === 'rule' && matches.test(node.selector)) parts.push(node.toString());
+    else if (node.type === 'atrule' && node.nodes) {
+      const kept = node.nodes.filter((child) => child.type === 'rule' && matches.test(child.selector));
+      if (!kept.length) continue;
+      const wrapper = node.clone({ nodes: [] });
+      kept.forEach((rule) => wrapper.append(rule.clone()));
+      parts.push(wrapper.toString());
+    }
+  }
+  return marker + parts.join('\n');
+}
+
 export function materializeThemeCss(theme) {
   if (typeof theme?.cssText === 'string') return theme.cssText;
   const context = theme?.baseThemeId || theme?.id || 'default';
-  let cssText = getBuiltInThemeCss(context);
+  let cssText = builtInThemeCss(context);
   const variables = { ...(theme?.variables || {}) };
   if (variables['--theme-corner-style'] && !variables['--ui-corner-shape']) {
     variables['--ui-corner-shape'] = ({ soft: 'squircle', rounded: 'round', square: 'square' })[variables['--theme-corner-style']] || variables['--theme-corner-style'];

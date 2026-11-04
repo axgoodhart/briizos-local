@@ -52,6 +52,7 @@ const agentTerminal = require('./agent-terminal');
 // directly (LangChain.js + LangGraph.js). No Python subprocess, no
 // localhost HTTP tool-bridge; the renderer is reached via IPC.
 const langgraph = require('./agent');
+const { resolveProviderCredential, PROVIDER_ENV_VARS } = require('./agent/models');
 const codexProvider = require('./codex-provider');
 const { LocalDataService } = require('./local-data-service');
 const { registerLocalDataIPC } = require('./local-data-ipc');
@@ -66,6 +67,7 @@ const operationReceipts = require('./agent-op-receipts');
 const islandFs = require('./island-fs');
 const islandAi = require('./island-ai');
 const { registerIslandWorkspace, stopAllIslandProcesses } = require('./island-workspace');
+const { registerTerminals } = require('./terminal-pty');
 const { registerIslandApperture } = require('./island-apperture');
 // briizy work memory: supervised native capture helper + indexer + assistants.
 // Screen data is local-only and stays outside the SyncContract entirely.
@@ -861,7 +863,7 @@ ipcMain.handle('execute-tool', async (event, toolName, params) => {
 
 ipcMain.handle('models-get-list', async () => localDataService.listModelProfiles());
 ipcMain.handle('models-get-config', async (_, name) => localDataService.getModelProfile(name));
-ipcMain.handle('models-check-api-keys', async () => {
+async function providerKeyStatus() {
   const local = localDataService.getProviderKeyStatus();
   const codex = await codexProvider.getAuthStatus();
   return {
@@ -873,9 +875,61 @@ ipcMain.handle('models-check-api-keys', async () => {
     google: local.gemini || !!process.env.GEMINI_API_KEY || !!process.env.GOOGLE_API_KEY,
     codex: codex.connected,
   };
-});
+}
+function maskSecret(value) {
+  const text = String(value || '');
+  return text.length > 8 ? `••••${text.slice(-4)}` : '••••';
+}
+// Per provider: which key chats use right now, what is saved here, and what the shell supplies.
+function providerKeyDetails() {
+  const details = {};
+  for (const provider of Object.keys(PROVIDER_ENV_VARS)) {
+    const credential = resolveProviderCredential(provider);
+    const info = localDataService.getProviderKeyInfo(provider);
+    const variable = PROVIDER_ENV_VARS[provider].find((name) => process.env[name]) || null;
+    details[provider] = {
+      source: credential.source,
+      inUse: credential.key ? maskSecret(credential.key) : null,
+      saved: info ? { masked: maskSecret(localDataService.getProviderApiKey(provider)), updatedAt: info.updatedAt } : null,
+      environment: variable ? { variable, masked: maskSecret(process.env[variable]) } : null,
+    };
+  }
+  return details;
+}
+function logProviderCredentialSources() {
+  const details = providerKeyDetails();
+  const summary = Object.entries(details).map(([provider, d]) => (
+    `${provider}: ${d.source === 'saved' ? `saved key ${d.inUse}` : d.source === 'environment' ? `${d.environment.variable} ${d.inUse}` : 'no key'}`
+  ));
+  logger.info('models', 'Model provider credentials in use for this session. A key saved in Settings → Models always outranks an environment variable.', { sources: summary });
+}
+async function broadcastProviderKeysChanged(provider, action) {
+  langgraph.resetCache(); // cached chat agents keep the key they were built with
+  const status = await providerKeyStatus();
+  const details = providerKeyDetails();
+  BrowserWindow.getAllWindows().forEach((window) => {
+    if (!window.isDestroyed()) window.webContents.send('provider-keys-changed', { provider, action, status, details });
+  });
+  const now = details[provider];
+  logger.info('models', action === 'saved'
+    ? 'A provider API key was saved and encrypted locally. Open chats will use it on their next message, ahead of any environment variable. No model provider was contacted by this step.'
+    : 'The saved provider API key was removed. Open chats fall back to the environment variable if one is set, otherwise this provider is unavailable.', {
+    provider,
+    nowUsing: now?.source ? `${now.source} ${now.inUse}` : 'nothing',
+    environmentVariablePresent: now?.environment?.variable || null,
+    providerContactedByThisStep: false,
+  });
+}
+ipcMain.handle('models-check-api-keys', () => providerKeyStatus());
+ipcMain.handle('models-provider-key-details', () => providerKeyDetails());
 ipcMain.handle('models-set-api-key', async (_event, provider, apiKey) => {
   localDataService.setProviderApiKey(provider, apiKey);
+  await broadcastProviderKeysChanged(provider, 'saved');
+  return { success: true };
+});
+ipcMain.handle('models-delete-api-key', async (_event, provider) => {
+  localDataService.deleteProviderApiKey(provider);
+  await broadcastProviderKeysChanged(provider, 'removed');
   return { success: true };
 });
 ipcMain.handle('ai-is-configured', async () => {
@@ -1107,6 +1161,7 @@ ipcMain.handle('island-consolidate-project', async (_event, projectName, filePat
 );
 
 registerIslandWorkspace({ ipcMain });
+registerTerminals({ ipcMain });
 registerIslandApperture({ ipcMain });
 
 ipcMain.handle('island-autotag-suggest', async (_event, input) => islandAi.runAutoTag(input || {}));
@@ -1173,6 +1228,7 @@ app.whenReady().then(() => {
     logger,
   });
   langgraph.setLocalDataService(localDataService);
+  logProviderCredentialSources(); // after the agent side can see saved keys
   execubriiz = registerExecubriiz({ ipcMain, BrowserWindow, service: localDataService, logger });
   stylofact = registerStylofact({ ipcMain, BrowserWindow, dialog, service: localDataService, logger });
   agentTools.setSplitClient(stylofact.split);

@@ -1,8 +1,10 @@
+const { resolveProviderCredential } = require('../agent/models');
+
 // Research credentials stay in Main. This capability has no filesystem, terminal,
 // calendar, messaging or purchase tools and never receives raw Invisible entries.
 async function searchWeb({ service, config, question, signal, logger }) {
   const provider = config.provider;
-  const key = service.getProviderApiKey(provider) || (provider === 'openai' ? process.env.OPENAI_API_KEY : provider === 'claude' ? process.env.ANTHROPIC_API_KEY : process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  const { key } = resolveProviderCredential(provider);
   if (!key) throw new Error('Online research needs the selected provider’s API key');
   let url; let headers; let body;
   const prompt = `Research this narrow question using web search. State only supported facts and cite sources. Today is ${new Date().toISOString().slice(0, 10)}. Question: ${String(question || '').slice(0, 1000)}`;

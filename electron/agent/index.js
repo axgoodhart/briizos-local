@@ -149,4 +149,5 @@ module.exports = {
   resumeRun,
   sendMessage,
   fetchSuggestions,
+  resetCache: () => leadAgent.resetCache(),
 };

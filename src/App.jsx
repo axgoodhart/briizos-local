@@ -39,6 +39,7 @@ import { useBriizyCapture } from './hooks/useBriizyCapture';
 
 // New overlay imports
 import { ControlBar } from './components/controlbar';
+import Widgetbar from './components/widgetbar/Widgetbar';
 import {
   HEADER_DOCK_ORIENTATIONS,
   HEADER_DOCK_STYLES,
@@ -397,6 +398,7 @@ function AppContent({ layout, shell, floats }) {
   const [canvasTitle, setCanvasTitle] = useState('Canvas');
   // Canvases library (the Control Bar folder feature)
   const [canvasesPopoverOpen, setCanvasesPopoverOpen] = useState(false);
+  const [canvasCreateIntent, setCanvasCreateIntent] = useState(null); // 'widget' when the Widgetbar's "Build one?" opened Canvases
   // openCanvases tracks which saved canvases are currently mounted
   // { [filename]: { formFactor: 'float' | 'tile' | 'hybrid' | 'widget' } }
   const [openCanvases, setOpenCanvases] = useState({});
@@ -518,10 +520,39 @@ function AppContent({ layout, shell, floats }) {
   }, [theme]);
 
   const [controlBarOpen, setControlBarOpen] = useState(false);
+  const [widgetbarOpen, setWidgetbarOpen] = useState(false);
+  const widgetbarOpenRef = useRef(false);
 
   const toggleControlBar = useCallback(() => {
-    setControlBarOpen(prev => !prev);
+    logger.info('ui', controlBarOpen ? 'Control Bar closed' : 'Control Bar opened');
+    setControlBarOpen(!controlBarOpen);
+  }, [controlBarOpen]);
+
+  const toggleWidgetbar = useCallback(() => {
+    const next = !widgetbarOpenRef.current;
+    widgetbarOpenRef.current = next;
+    setWidgetbarOpen(next);
+    logger.info('widgetbar', next ? 'Widgetbar opened' : 'Widgetbar closed. Its terminal keeps running in the background.');
   }, []);
+
+  const openWidgetbar = useCallback(() => {
+    if (!widgetbarOpenRef.current) toggleWidgetbar();
+  }, [toggleWidgetbar]);
+
+  const buildWidget = useCallback(() => {
+    setCanvasCreateIntent('widget');
+    setCanvasesPopoverOpen(true);
+    logger.info('widgetbar', 'Started building a widget from the Widgetbar. The new canvas is saved as a widget and shows in the Widgetbar.');
+  }, []);
+
+  useEffect(() => {
+    if (!canvasesPopoverOpen) setCanvasCreateIntent(null);
+  }, [canvasesPopoverOpen]);
+
+  const widgetCanvases = useMemo(
+    () => canvasesHook.canvases.filter((canvas) => canvas.formFactor === 'widget'),
+    [canvasesHook.canvases],
+  );
 
   const toggleBriizyObservation = useCallback(() => {
     if (!briizyCapture.available || briizyCapture.busy) return;
@@ -953,15 +984,22 @@ function AppContent({ layout, shell, floats }) {
   }, [canvasesHook, openCanvasTile, openCanvasFloating, persistCanvasPanelSettings]);
 
   const handleCreateCanvas = useCallback(async ({ source, name, html, meta }) => {
+    const asWidget = canvasCreateIntent === 'widget';
     const created = await canvasesHook.createCanvas({
       title: name,
       html,
-      formFactor: 'float',
+      formFactor: asWidget ? 'widget' : 'float',
       source,
       meta,
     });
     if (created) {
       await canvasesHook.refresh();
+      if (asWidget) {
+        setCanvasesPopoverOpen(false);
+        openWidgetbar();
+        logger.info('widgetbar', `Built the widget “${created.title}”. It shows in the Widgetbar; choose Float or Tile for it in Canvases to move it out.`, { canvas: created.filename });
+        return created;
+      }
       // Auto-open the new canvas in its default (float) form factor
       await handleOpenCanvas({
         filename: created.filename,
@@ -970,7 +1008,7 @@ function AppContent({ layout, shell, floats }) {
       });
     }
     return created;
-  }, [canvasesHook, handleOpenCanvas]);
+  }, [canvasesHook, handleOpenCanvas, canvasCreateIntent, openWidgetbar]);
 
   const handleDeleteCanvas = useCallback(async (canvas) => {
     if (!canvas?.filename) return;
@@ -1020,10 +1058,6 @@ function AppContent({ layout, shell, floats }) {
 
   const handleSetCanvasFormFactor = useCallback(async (canvas, factor) => {
     if (!canvas?.filename) return;
-    if (factor === 'widget') {
-      try { bfastToast('Widget mode — coming soon'); } catch { /* ignore */ }
-      return;
-    }
     const prev = openCanvases[canvas.filename];
     const hadTile = prev && (prev.formFactor === 'tile' || prev.formFactor === 'hybrid');
     const hadFloat = prev && (prev.formFactor === 'float' || prev.formFactor === 'hybrid');
@@ -1053,7 +1087,18 @@ function AppContent({ layout, shell, floats }) {
         await openCanvasFloating({ filename: canvas.filename, title: canvas.title, formFactor: factor });
       }
     }
-  }, [canvasesHook, openCanvases, openCanvasTile, openCanvasFloating, removePanel, floatingCanvas]);
+    if (factor === 'widget') {
+      setOpenCanvases((oc) => {
+        if (!oc[canvas.filename]) return oc;
+        const next = { ...oc };
+        delete next[canvas.filename];
+        return next;
+      });
+      openWidgetbar();
+      try { bfastToast(`${canvas.title || 'Canvas'} is now in the Widgetbar`); } catch { /* ignore */ }
+      logger.info('widgetbar', `“${canvas.title || canvas.filename}” is now a widget and shows in the Widgetbar`, { canvas: canvas.filename });
+    }
+  }, [canvasesHook, openCanvases, openCanvasTile, openCanvasFloating, removePanel, floatingCanvas, openWidgetbar]);
 
   const handleSetCanvasRenderEngine = useCallback(async (canvas, renderEngine) => {
     if (!canvas?.filename) return;
@@ -1459,6 +1504,28 @@ function AppContent({ layout, shell, floats }) {
           />
           <span className="title-text" data-theme-role="wordmark" data-theme-component="Application">briizOS</span>
           <ShellModeSwitch mode={shellMode} onChange={setShellMode} compact />
+          <div className="header-tray-toggles" role="group" aria-label="Trays">
+            <button
+              type="button"
+              className={`header-tray-toggle header-tray-toggle--widgetbar ${widgetbarOpen ? 'on' : ''}`}
+              onClick={toggleWidgetbar}
+              aria-pressed={widgetbarOpen}
+              aria-label="Widgetbar"
+              title="Widgetbar"
+            >
+              <span className="header-tray-glyph" aria-hidden="true">{'\u{1027B9}'}</span>
+            </button>
+            <button
+              type="button"
+              className={`header-tray-toggle header-tray-toggle--controlbar ${controlBarOpen ? 'on' : ''}`}
+              onClick={toggleControlBar}
+              aria-pressed={controlBarOpen}
+              aria-label="Control Bar"
+              title="Control Bar"
+            >
+              <span className="header-tray-glyph" aria-hidden="true">{'\u{1027B9}'}</span>
+            </button>
+          </div>
         </div>
 
         <div className="header-dock-slot" data-dock-colors={interfacePreferences.dockColors} data-theme-role="control-dock" data-theme-component="Application">
@@ -1508,6 +1575,7 @@ function AppContent({ layout, shell, floats }) {
                 onRenameCanvas={handleRenameCanvas}
                 onSetFormFactor={handleSetCanvasFormFactor}
                 onSetRenderEngine={handleSetCanvasRenderEngine}
+                startCreating={canvasCreateIntent === 'widget'}
               />
             )}
           />
@@ -1540,6 +1608,8 @@ function AppContent({ layout, shell, floats }) {
           />
         )}
       </div>
+
+      <Widgetbar open={widgetbarOpen} widgets={widgetCanvases} onBuildWidget={buildWidget} />
       </>)}
 
       {/* Main Content — the masonry grid surface */}
