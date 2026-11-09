@@ -38,7 +38,7 @@ export default function IslandsApp() {
     const sorted = ui.tagArrangement?.deskId === activeDesk().id ? ui.tagArrangement : null; // zoom to where it sits right now, sorted or not
     const pos = sorted ? sorted.positions[ui.zoomTo] : deskPositions(activeDesk(), [island].filter(Boolean))[ui.zoomTo];
     const size = sorted?.sizes[ui.zoomTo] || (island && { w: island.w, h: island.h });
-    if (island && pos) requestAnimationFrame(() => frameRects([{ ...pos, ...size }], { maxScale: 1 }));
+    if (island && pos) requestAnimationFrame(() => frameRects([{ ...pos, ...size }], { minScale: Math.min(2.5, activeDesk().previewZoom + 0.01), maxScale: 1 }));
     setUi({ zoomTo: null, focusIslandId: ui.zoomTo });
   }, [ui.zoomTo, ui.stack, ui.fullIslandId, ui.canvasIslandId]);
 

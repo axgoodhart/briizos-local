@@ -40,25 +40,12 @@ function jsonSchema(schema) {
   return result;
 }
 
-// This installed Gemini adapter targets generateContent's OpenAPI Schema,
-// where nullable is a flag rather than a JSON Schema null branch.
-function geminiSchema(schema) {
-  if (!schema || typeof schema !== 'object') return schema;
-  if (Array.isArray(schema)) return schema.map(geminiSchema);
-  if (schema.anyOf?.length === 2 && schema.anyOf.some((s) => s.type === 'null')) {
-    const value = schema.anyOf.find((s) => s.type !== 'null');
-    return { ...geminiSchema(value), nullable: true, ...(schema.description ? { description: schema.description } : {}) };
-  }
-  return Object.fromEntries(Object.entries(schema)
-    .filter(([key]) => !['additionalProperties', '$schema'].includes(key))
-    .map(([key, value]) => [key, geminiSchema(value)]));
-}
-
 function journalContract(provider) {
-  if (provider === 'gemini') return {
-    tools: [{ functionDeclarations: tools.map(({ name, description, schema }) => ({ name, description, parameters: geminiSchema(jsonSchema(schema)) })) }],
-    options: { tool_choice: 'any', allowedFunctionNames: tools.map((tool) => tool.name) },
-    mode: 'generateContent functionCallingConfig ANY with declared parameter schemas',
+  // Gemini and Ollama are reached in OpenAI shape; the gateway translates (Gemini: functionCallingConfig ANY).
+  if (provider === 'gemini' || provider === 'ollama') return {
+    tools: tools.map(({ name, description, schema }) => ({ type: 'function', function: { name, description, parameters: jsonSchema(schema) } })),
+    options: { tool_choice: 'required', parallel_tool_calls: false },
+    mode: 'OpenAI-shaped function tools, translated by the gateway for the provider',
   };
   if (provider === 'openai') return {
     tools: tools.map(({ name, description, schema }) => ({ type: 'function', function: { name, description, parameters: jsonSchema(schema), strict: true } })),
@@ -71,7 +58,7 @@ function journalContract(provider) {
     options: { tool_choice: { type: 'auto', disable_parallel_tool_use: true }, strict: true },
     mode: 'Messages strict input_schema tools with automatic tool choice',
   };
-  throw new Error('This journal workflow requires an OpenAI, Claude, or Gemini function-calling API profile.');
+  throw new Error('This journal workflow requires an OpenAI, Claude, Gemini, or Ollama function-calling model.');
 }
 
 function bindJournalModel(model, contract) {

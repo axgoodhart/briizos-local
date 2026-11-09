@@ -68,7 +68,7 @@ async function generateTitle(state, { modelName = null } = {}) {
     .replace('{assistant_msg}', assistantMsg);
 
   try {
-    const model = createChatModel({ name: titleConfig.model_name || modelName || getRoutingModel('background'), thinkingEnabled: false });
+    const model = createChatModel({ name: titleConfig.model_name || modelName || getRoutingModel('background'), thinkingEnabled: false, purpose: 'Background helpers · conversation title' });
     const response = await model.invoke(prompt);
     const raw = response.content;
     const text = Array.isArray(raw)

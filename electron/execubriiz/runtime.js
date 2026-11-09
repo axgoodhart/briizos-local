@@ -174,7 +174,7 @@ class ExecRuntime {
       context.verifiedUrls = research.sources.map((source) => source.url);
       context.input.instruction = 'Attach at most two relevant, evidence-backed external-link reactions to existing board ideas. No other operations. If evidence is weak, return no reactions.';
     }
-    const model = createChatModel({ name: config.profileName, maxTokens: 3500 });
+    const model = createChatModel({ name: config.profileName, maxTokens: 3500, purpose: `Execubriiz · ${job.kind === 'live' ? 'live companion' : job.kind}` });
     const bound = bindJournalModel(model, contract);
     const messages = [new SystemMessage(`${SYSTEM}\n\n${PROTOCOL}`), new HumanMessage(JSON.stringify(context.input))];
     this.logger.info('journal.execubriiz', 'Journal model request contract prepared', {

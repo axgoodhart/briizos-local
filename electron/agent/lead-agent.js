@@ -37,7 +37,14 @@ const {
   sanitizeForAudit,
   serializeError,
 } = require('./audit');
+const { withCost, logCost } = require('../model-catalog');
+
+// Token counts plus the catalog price for the model that answered.
+function usageWithCost(value, context) {
+  return withCost(collectTokenUsage(value), context?.model || null);
+}
 const { withProviderHttpAudit } = require('./provider-http-audit');
+const { writeAiAuditEvent } = require('./model-audit');
 const { applyPromptTemplate, setLocalDataService: setPromptLocalDataService } = require('./system-prompt');
 const { getCheckpointer, setLocalDataService: setCheckpointLocalDataService } = require('./checkpointer');
 const {
@@ -413,44 +420,7 @@ function mapEvent(evt) {
 }
 
 function appendAiAuditEvent(event) {
-  if (!localDataService?.appendAiTurnAuditEvent) {
-    logger.error(
-      'agent.audit',
-      'The AI request/response record could not be saved because local AI audit storage is unavailable.',
-      {
-        threadId: event.threadId,
-        turnId: event.turnId,
-        eventType: event.eventType,
-      },
-    );
-    return null;
-  }
-  try {
-    return localDataService.appendAiTurnAuditEvent({
-      ...event,
-      effectiveConfig: sanitizeForAudit(event.effectiveConfig || {}),
-      permissionPolicy: event.permissionPolicy == null
-        ? null
-        : sanitizeForAudit(event.permissionPolicy),
-      request: event.request == null ? null : sanitizeForAudit(event.request),
-      response: event.response == null ? null : sanitizeForAudit(event.response),
-      error: event.error == null ? null : sanitizeForAudit(event.error),
-      tokenUsage: event.tokenUsage == null ? null : sanitizeForAudit(event.tokenUsage),
-    });
-  } catch (error) {
-    logger.error(
-      'agent.audit',
-      'The AI request/response record could not be written to the local database.',
-      {
-        threadId: event.threadId,
-        turnId: event.turnId,
-        invocationId: event.invocationId || null,
-        eventType: event.eventType,
-        databaseError: error?.message,
-      },
-    );
-    return null;
-  }
+  return writeAiAuditEvent(localDataService, event);
 }
 
 function findAuditBlockError(error, seen = new Set()) {
@@ -876,6 +846,7 @@ async function streamAgentInput({
     if (index >= 0) anonymousInvocationIds.splice(index, 1);
   };
   const providerHttpAuditContext = {
+    lifecycle: { open: true }, // closed when the turn ends; later calls (queued memory updates) get their own run
     onRequest: (wireRequest) => {
       const wireModel = wireRequest.body?.parsed_json_body?.model || auditBase.model;
       const invocationId = wireRequest.langchain_invocation_id || null;
@@ -994,6 +965,7 @@ async function streamAgentInput({
         };
         const invocationAuditContext = invocation?.auditContext
           || auditContextForModelEvent(evt, auditBase);
+        const tokenUsage = usageWithCost(response, invocationAuditContext);
         recordAudit(
           {
             ...invocationAuditContext,
@@ -1002,10 +974,11 @@ async function streamAgentInput({
             outcome: 'succeeded',
             request,
             response,
-            tokenUsage: collectTokenUsage(response),
+            tokenUsage,
           },
           { requiredForOutcome: true },
         );
+        logCost(tokenUsage, { provider: invocationAuditContext.provider, model: invocationAuditContext.model, purpose: invocationAuditContext.turnLabel || 'Chat' });
         providerInvocationsCompleted += 1;
         removeInvocation(invocationKey);
       } else if (eventName === 'on_chat_model_error') {
@@ -1029,7 +1002,7 @@ async function streamAgentInput({
             request: invocation?.request || langChainEventEnvelope(evt),
             response,
             error: errorDetails,
-            tokenUsage: collectTokenUsage(response),
+            tokenUsage: usageWithCost(response, invocationAuditContext),
           },
           { requiredForOutcome: true },
         );
@@ -1096,7 +1069,7 @@ async function streamAgentInput({
           outcome: interrupted ? 'interrupted' : 'ended_without_model_completion',
           request: invocation.request,
           response,
-          tokenUsage: collectTokenUsage(response),
+          tokenUsage: usageWithCost(response, invocation.auditContext),
         },
         { requiredForOutcome: true },
       );
@@ -1263,7 +1236,7 @@ async function streamAgentInput({
         request: invocation.request,
         response,
         error: errorDetails,
-        tokenUsage: collectTokenUsage(response),
+        tokenUsage: usageWithCost(response, invocation.auditContext),
       });
     }
     recordAudit({
@@ -1296,6 +1269,8 @@ async function streamAgentInput({
     });
     onEvent('error', { message: err?.message || 'Agent stream failed', ...failureReport });
     return { turnId, outcome: 'failed' };
+  } finally {
+    providerHttpAuditContext.lifecycle.open = false;
   }
 }
 

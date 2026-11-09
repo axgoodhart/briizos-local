@@ -1,48 +1,18 @@
+// Connectors that no provider list can report. Every API model comes from electron/model-catalog.js.
 const BUILT_IN_MODELS = Object.freeze([
   { name: 'codex-subscription', displayName: 'Codex Subscription', provider: 'codex', model: 'codex', maxTokens: null, supportsVision: true, supportsThinking: true },
-  { name: 'claude-opus-5-5', displayName: 'Claude Opus 5.5', provider: 'claude', model: 'claude-opus-5-5', maxTokens: 128000, supportsVision: true, supportsThinking: true, thinking: { type: 'adaptive' } },
-  { name: 'claude-sonnet-5-5', displayName: 'Claude Sonnet 5.5', provider: 'claude', model: 'claude-sonnet-5-5', maxTokens: 128000, supportsVision: true, supportsThinking: true, thinking: { type: 'adaptive' } },
-  { name: 'claude-haiku-5-5', displayName: 'Claude Haiku 5.5', provider: 'claude', model: 'claude-haiku-5-5', maxTokens: 128000, supportsVision: true, supportsThinking: true, thinking: { type: 'adaptive' } },
-  { name: 'claude-sonnet-4-6', displayName: 'Claude Sonnet 4.6', provider: 'claude', model: 'claude-sonnet-4-6', maxTokens: 64000, supportsVision: true, supportsThinking: true, thinking: { type: 'enabled' } },
-  { name: 'claude-opus-4-6', displayName: 'Claude Opus 4.6', provider: 'claude', model: 'claude-opus-4-6', maxTokens: 32000, supportsVision: true, supportsThinking: true, thinking: { type: 'enabled', budget_tokens: 10000 } },
-  { name: 'claude-sonnet-4-5-20250929', displayName: 'Claude Sonnet 4.5', provider: 'claude', model: 'claude-sonnet-4-5-20250929', maxTokens: 64000, supportsVision: true, supportsThinking: true, thinking: { type: 'enabled' } },
-  { name: 'claude-haiku-4-5-20251001', displayName: 'Claude Haiku 4.5', provider: 'claude', model: 'claude-haiku-4-5-20251001', maxTokens: 16000, supportsVision: true, supportsThinking: false },
-  { name: 'claude-opus-4-20250514', displayName: 'Claude Opus 4', provider: 'claude', model: 'claude-opus-4-20250514', maxTokens: 32000, supportsVision: true, supportsThinking: true, thinking: { type: 'enabled', budget_tokens: 10000 } },
-  { name: 'gpt-6.1-sol', displayName: 'GPT-6.1 Sol', provider: 'openai', model: 'gpt-6.1-sol', maxTokens: 128000, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-6-luna', displayName: 'GPT-6 Luna', provider: 'openai', model: 'gpt-6-luna', maxTokens: 128000, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-5.6-sol', displayName: 'GPT-5.6 Sol', provider: 'openai', model: 'gpt-5.6-sol', maxTokens: 128000, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-5.6-terra', displayName: 'GPT-5.6 Terra', provider: 'openai', model: 'gpt-5.6-terra', maxTokens: 128000, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-5.6-luna', displayName: 'GPT-5.6 Luna', provider: 'openai', model: 'gpt-5.6-luna', maxTokens: 128000, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-5.4-2026-03-05', displayName: 'GPT-5.4', provider: 'openai', model: 'gpt-5.4-2026-03-05', maxTokens: 128000, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-5.2', displayName: 'GPT-5.2', provider: 'openai', model: 'gpt-5.2', maxTokens: 128000, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-5.1-codex-mini', displayName: 'GPT-5.1 Codex Mini', provider: 'openai', model: 'gpt-5.1-codex-mini', maxTokens: 32768, supportsVision: false, supportsThinking: false },
-  { name: 'gpt-5-mini', displayName: 'GPT-5 Mini', provider: 'openai', model: 'gpt-5-mini', maxTokens: 32768, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-4.1-2025-04-14', displayName: 'GPT-4.1', provider: 'openai', model: 'gpt-4.1-2025-04-14', maxTokens: 32768, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-4.1-mini-2025-04-14', displayName: 'GPT-4.1 Mini', provider: 'openai', model: 'gpt-4.1-mini-2025-04-14', maxTokens: 32768, supportsVision: true, supportsThinking: false },
-  { name: 'gpt-4.1-nano', displayName: 'GPT-4.1 Nano', provider: 'openai', model: 'gpt-4.1-nano', maxTokens: 16384, supportsVision: true, supportsThinking: false },
-  { name: 'o3', displayName: 'o3', provider: 'openai', model: 'o3', maxTokens: 100000, supportsVision: true, supportsThinking: false },
-  { name: 'o3-mini', displayName: 'o3-mini', provider: 'openai', model: 'o3-mini', maxTokens: 65536, supportsVision: false, supportsThinking: false },
-  { name: 'o1', displayName: 'o1', provider: 'openai', model: 'o1', maxTokens: 100000, supportsVision: true, supportsThinking: false },
-  { name: 'gemini-3.1-pro-preview', displayName: 'Gemini 3.1 Pro', provider: 'gemini', model: 'gemini-3.1-pro-preview', maxTokens: 65536, supportsVision: true, supportsThinking: true },
-  { name: 'gemini-3-flash-preview', displayName: 'Gemini 3 Flash', provider: 'gemini', model: 'gemini-3-flash-preview', maxTokens: 65536, supportsVision: true, supportsThinking: true },
-  { name: 'gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', provider: 'gemini', model: 'gemini-2.5-flash', maxTokens: 65536, supportsVision: true, supportsThinking: true },
-  { name: 'gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', provider: 'gemini', model: 'gemini-2.5-pro', maxTokens: 65536, supportsVision: true, supportsThinking: true },
-  { name: 'gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', provider: 'gemini', model: 'gemini-3.8-flash', maxTokens: 65536, supportsVision: true, supportsThinking: true },
-  { name: 'gemini-3.6-flash', displayName: 'Gemini 3.6 Flash', provider: 'gemini', model: 'gemini-3.6-flash', maxTokens: 65536, supportsVision: true, supportsThinking: true },
-  { name: 'gemini-3.5-flash', displayName: 'Gemini 3.5 Flash', provider: 'gemini', model: 'gemini-3.5-flash', maxTokens: 65536, supportsVision: true, supportsThinking: true },
-  { name: 'gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash-Lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', maxTokens: 65536, supportsVision: true, supportsThinking: true },
-  { name: 'gemini-3.1-flash-lite', displayName: 'Gemini 3.1 Flash-Lite', provider: 'gemini', model: 'gemini-3.1-flash-lite', maxTokens: 65536, supportsVision: true, supportsThinking: true },
 ]);
 
-const RETIRED_BUILT_IN_MODEL_NAMES = Object.freeze([
-  'gemini-2.5-flash-preview-05-20',
-  'gemini-flash-latest',
-  'gemini-2.0-flash',
-  'claude-sonnet-4-5',
-  'gpt-5.4',
-  'gemini-3.7-flash',
-  // Not a valid ID; Gemini Omni Flash is a video-generation model, not chat
-  'gemini-omni-flash',
-]);
+// Rows briizOS wrote itself; anything else in model_profiles was made by the user and is never retired automatically.
+const CATALOG_PROFILE_PREFIXES = Object.freeze(['builtin:', 'catalog:']);
 
-module.exports = { BUILT_IN_MODELS, RETIRED_BUILT_IN_MODEL_NAMES };
+const ADAPTERS = Object.freeze({
+  codex: 'openai_codex:AppServer',
+  claude: 'langchain_anthropic:ChatAnthropic',
+  openai: 'langchain_openai:ChatOpenAI',
+  gemini: 'langchain_openai:ChatOpenAI', // Gemini is reached through the gateway in OpenAI shape
+  ollama: 'langchain_openai:ChatOpenAI',
+});
+function adapterFor(provider) { return ADAPTERS[provider] || ADAPTERS.openai; }
+
+module.exports = { BUILT_IN_MODELS, CATALOG_PROFILE_PREFIXES, ADAPTERS, adapterFor };

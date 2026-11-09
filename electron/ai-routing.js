@@ -21,6 +21,8 @@ const {
 } = require('./agent/models');
 const { journalContract, bindJournalModel, parseToolArguments, PROTOCOL } = require('./execubriiz/model-contract');
 const { SystemMessage, HumanMessage } = require('@langchain/core/messages');
+const { providerErrorGuidance, serializeError } = require('./agent/audit');
+const modelCatalog = require('./model-catalog');
 
 const CAPABILITIES = [
   {
@@ -69,6 +71,7 @@ function credentialStatus(service, provider) {
     case 'openai': return !!status.openai || !!process.env.OPENAI_API_KEY;
     case 'claude': return !!status.claude || !!process.env.ANTHROPIC_API_KEY;
     case 'gemini': return !!status.gemini || !!process.env.GEMINI_API_KEY || !!process.env.GOOGLE_API_KEY;
+    case 'ollama': return modelCatalog.isOllamaConnected();
     default: return false;
   }
 }
@@ -84,7 +87,7 @@ function resolveCapability(service, capability) {
   }
   const provider = resolved?.provider || null;
   const incompatible = provider === 'codex' && !capability.codexCapable
-    ? 'Execubriiz needs an OpenAI, Claude or Gemini API profile. The Codex Subscription connector cannot power the structured journal workflow.'
+    ? 'Execubriiz needs an OpenAI, Claude, Gemini or Ollama model. The Codex Subscription connector cannot power the structured journal workflow.'
     : null;
   const missingKey = provider && provider !== 'codex' ? !credentialStatus(service, provider) : false;
   return {
@@ -135,6 +138,7 @@ async function testRoute(service, capabilityId, logger) {
   const requestedName = requestedNameFor(service, capability);
   const started = Date.now();
   let timeout = null;
+  let config = null;
   const controller = new AbortController();
   try {
     const deadline = new Promise((_, reject) => {
@@ -146,8 +150,9 @@ async function testRoute(service, capabilityId, logger) {
     await Promise.race([
       (async () => {
         const journal = capability.id.startsWith('execubriiz-');
-        const config = resolveChatModelRequest({ name: requestedName, maxTokens: journal ? 3500 : 16 });
-        const model = createChatModel({ name: config.profileName, maxTokens: journal ? 3500 : 16 });
+        const maxTokens = journal ? 3500 : 512; // reasoning models (GPT-6) spend output tokens thinking before "ok"
+        config = resolveChatModelRequest({ name: requestedName, maxTokens });
+        const model = createChatModel({ name: config.profileName, maxTokens, purpose: `AI routing test · ${capability.label}` });
         if (journal) {
           const contract = journalContract(config.provider);
           const bound = bindJournalModel(model, contract);
@@ -163,10 +168,14 @@ async function testRoute(service, capabilityId, logger) {
       deadline,
     ]);
     const latencyMs = Date.now() - started;
-    logger?.info?.('ai.routing', `AI routing test succeeded for ${capability.label}`, { capability: capabilityId, model: requestedName || 'app default', latencyMs });
+    logger?.info?.('ai.routing', `AI routing test succeeded for ${capability.label}`, { capability: capabilityId, model: requestedName || 'app default', provider: config?.provider || null, latencyMs, record: 'The full request and reply are in AI Visibility under this test.' });
     return { ok: true, latencyMs };
   } catch (error) {
-    logger?.warn?.('ai.routing', `AI routing test failed for ${capability.label}`, { capability: capabilityId, model: requestedName || 'app default', reason: error.message, nextStep: 'Check the API key for this provider on the Model tab, or route this capability to a different model.' });
+    const auditBlocked = String(error?.code || '').startsWith('AI_AUDIT_');
+    const nextStep = auditBlocked
+      ? 'briizOS could not save the record it keeps of every AI request, so nothing was sent. Restart briizOS; if it repeats, the local database needs attention.'
+      : providerErrorGuidance(serializeError(error), config?.provider, config?.model || requestedName).nextAction;
+    logger?.warn?.('ai.routing', `AI routing test failed for ${capability.label}`, { capability: capabilityId, model: requestedName || 'app default', provider: config?.provider || null, reason: error.message, errorCode: error?.code || null, nextStep });
     return { ok: false, error: error.message };
   } finally {
     if (timeout) clearTimeout(timeout);

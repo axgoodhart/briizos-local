@@ -61,6 +61,18 @@ test('a Flask app with its own server file gets a dynamic local launch', async (
   });
 });
 
+test('a FastAPI backend is launched from its own folder on an available port', async (t) => {
+  const root = await project(t);
+  const backend = path.join(root, 'backend');
+  await fs.mkdir(backend);
+  await fs.writeFile(path.join(backend, 'app.py'), 'from fastapi import FastAPI\napp = FastAPI()\n');
+  assert.deepEqual(await _test.planPreview(root), {
+    mode: 'managed', framework: 'fastapi', command: 'python3',
+    args: ['-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', '{PORT}'],
+    cwd: backend, env: { PYTHONDONTWRITEBYTECODE: '1' }, urlTemplate: 'http://127.0.0.1:{PORT}/',
+  });
+});
+
 test('a remembered launch choice is parsed without evaluating a shell', async (t) => {
   const root = await project(t);
   const launch = {

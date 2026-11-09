@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALL_DESK_ID, clearTagFilter, createDesk, deskIslands, getState, openPanel, setUi, switchDesk, tagVocabulary,
-  toast, toggleTagArrangement, toggleTagFilter,
+  toast, toggleTagArrangement, toggleTagFilter, runAutoTagQueue,
 } from './store';
 import { frameRects, getCamera, onCamera, stageRect, zoomBy, screenToWorld } from './camera';
 import { GLYPH, ISLAND_MIN } from './catalog';
@@ -165,6 +165,9 @@ export function TopBar({ desk, focusIsland, canvasIsland = null }) {
             ><span className="fo-glyph">{GLYPH.desk}</span></button>
           )}
         </label>
+        <button type="button" className="fo-top__btn fo-top__autotag" onClick={() => runAutoTagQueue(true)} disabled={ui.autoTagRunning} title={ui.autoTagRunning ? 'Looking for project tags…' : 'Look at projects and assign tags'} aria-label={ui.autoTagRunning ? 'Looking for project tags' : 'Look at projects and assign tags'}>
+          <span className="fo-glyph">{GLYPH.bolt}</span><span>Auto tag</span>
+        </button>
         <button
           type="button"
           className="fo-top__btn"

@@ -196,6 +196,24 @@ async function flaskPlan(projectPath) {
   return null;
 }
 
+async function fastApiPlan(projectPath) {
+  for (const folder of ['', 'backend']) {
+    const cwd = path.join(projectPath, folder);
+    for (const fileName of ['app.py', 'main.py', 'server.py']) {
+      const source = await readTextHead(path.join(cwd, fileName));
+      if (!/(?:from\s+fastapi\s+import|import\s+fastapi\b)/i.test(source)
+        || !/^\s*app\s*=\s*(?:fastapi\.)?FastAPI\s*\(/m.test(source)) continue;
+      const python = [projectPath, cwd].flatMap((root) => ['.venv', 'venv', 'env'].map((name) => path.join(root, name, 'bin', 'python'))).find(exists) || 'python3';
+      return {
+        mode: 'managed', framework: 'fastapi', command: python,
+        args: ['-m', 'uvicorn', `${path.basename(fileName, '.py')}:app`, '--host', '127.0.0.1', '--port', '{PORT}'],
+        cwd, env: { PYTHONDONTWRITEBYTECODE: '1' }, urlTemplate: 'http://127.0.0.1:{PORT}/',
+      };
+    }
+  }
+  return null;
+}
+
 async function htmlNeedsBundler(filePath) {
   try {
     const handle = await fsp.open(filePath, 'r');
@@ -264,6 +282,8 @@ async function planPreview(projectPath, launch = null) {
 
   const flask = await flaskPlan(projectPath);
   if (flask) return flask;
+  const fastApi = await fastApiPlan(projectPath);
+  if (fastApi) return fastApi;
 
   if (pkg) {
     for (const dir of ['dist', 'build', 'out']) {

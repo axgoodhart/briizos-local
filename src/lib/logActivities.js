@@ -37,7 +37,7 @@ export function facetForLog(log) {
     'calendar', 'event', 'weather', 'location', 'canvas', 'canvases', 'journal', 'notefalls',
   ])) return 'cal-loc';
   if (matches([
-    'config', 'settings', 'local-data', 'local-db', 'database', 'model-config',
+    'config', 'settings', 'local-data', 'local-db', 'database', 'models', 'ai',
   ])) return 'config';
   if (matches(['fs', 'files', 'media'])) return 'files';
   if (matches([

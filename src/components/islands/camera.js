@@ -125,14 +125,14 @@ function animateTo(target) {
   cam.frame = requestAnimationFrame(step);
 }
 
-export function frameRects(rects, { pad = 80, maxScale = 1, animate = true } = {}) {
+export function frameRects(rects, { pad = 80, minScale = MIN_SCALE, maxScale = 1, animate = true } = {}) {
   if (!rects.length) return;
   const rect = stageRect();
   const minX = Math.min(...rects.map((r) => r.x));
   const minY = Math.min(...rects.map((r) => r.y));
   const maxX = Math.max(...rects.map((r) => r.x + r.w));
   const maxY = Math.max(...rects.map((r) => r.y + r.h));
-  const scale = clamp(Math.min((rect.width - pad * 2) / Math.max(1, maxX - minX), (rect.height - pad * 2) / Math.max(1, maxY - minY), maxScale), MIN_SCALE, MAX_SCALE);
+  const scale = clamp(Math.min((rect.width - pad * 2) / Math.max(1, maxX - minX), (rect.height - pad * 2) / Math.max(1, maxY - minY), maxScale), Math.max(MIN_SCALE, minScale), MAX_SCALE);
   const target = {
     scale,
     x: rect.width / 2 - ((minX + maxX) / 2) * scale,

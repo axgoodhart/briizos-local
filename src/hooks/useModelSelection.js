@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import logger from '../lib/logger';
 
-const NO_KEYS = { anthropic: false, openai: false, google: false, codex: false };
+const NO_KEYS = { anthropic: false, openai: false, google: false, codex: false, ollama: false };
 
 export function useModelSelection() {
   const [models, setModels] = useState([]);
@@ -55,6 +55,9 @@ export function useModelSelection() {
     }
     if (typeof window.api?.onCodexAuthChanged === 'function') {
       unsubscribers.push(window.api.onCodexAuthChanged(() => refresh('codex sign-in changed')));
+    }
+    if (typeof window.api?.onModelCatalogChanged === 'function') {
+      unsubscribers.push(window.api.onModelCatalogChanged(() => refresh('model list refreshed')));
     }
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe?.());
   }, [refresh]);

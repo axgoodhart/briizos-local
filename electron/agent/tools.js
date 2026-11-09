@@ -1375,7 +1375,7 @@ const task = tool(
 
     const run = async () => {
       const modelName = config?.configurable?.model_name || config?.configurable?.model || null;
-      const llm = createChatModel({ name: modelName, thinkingEnabled: false });
+      const llm = createChatModel({ name: modelName, thinkingEnabled: false, purpose: `Chat · ${subagentType} subagent` });
       const subagent = createReactAgent({
         llm,
         tools: filterSubagentTools(BASE_TOOLS, subagentConfig),
@@ -1584,6 +1584,7 @@ const history_search = tool(
         from: input.from || undefined,
         to: input.to || undefined,
         limit: input.limit || 20,
+        sort: input.sort || 'relevance',
       });
       const messages = result.messages.map((message) => ({
         conversation: message.conversation,
@@ -1596,7 +1597,7 @@ const history_search = tool(
         truncated: message.truncated || message.text.length > HISTORY_PREVIEW_CHARS,
       }));
       logger.info('agent.data', `history_search → ${messages.length} of ${result.meta.totalMatches} matching messages`, { phrasings: input.queries, ms: Date.now() - startedAt });
-      return JSON.stringify({ totalMatches: result.meta.totalMatches, returned: messages.length, note: 'Text is lowercase. Call history_context before quoting a hit.', messages });
+      return JSON.stringify({ totalMatches: result.meta.totalMatches, returned: messages.length, earliestDate: result.meta.earliestDate ?? null, latestDate: result.meta.latestDate ?? null, sort: result.query.sort || 'relevance', note: 'Text is lowercase. Call history_context before quoting a hit.', messages });
     } catch (error) {
       logger.warn('agent.data', 'history_search failed', { reason: error?.message, code: error?.code });
       return `Error: ${error?.message || 'the history search failed'}`;
@@ -1604,13 +1605,14 @@ const history_search = tool(
   },
   {
     name: 'history_search',
-    description: "Search the user's own ChatGPT history (held by the Split app) for messages that contain any of several phrasings. Results are ranked by how many phrasings a message contains, newest first among ties; only the user's own messages are searched unless role says otherwise. Send several phrasings in one call: the literal words, synonyms, metaphors the user might have reached for, nearby topics. Text comes back lowercase.",
+    description: "Search the user's own ChatGPT history (held by the Split app) for messages that contain any of several phrasings. Matching is case-insensitive literal substring only — no fuzzy, typo, or semantic matching — so always send several phrasings: spelling/spacing variants, likely typos, word stems, synonyms. sort: relevance (default; most phrasings matched, newest first among ties), oldest (first-ever use, e.g. 'earliest convo where I said X'), or newest (most recent use). The result also gives earliestDate and latestDate across all matches. Only the user's own messages are searched unless role says otherwise. For topic questions also add metaphors and nearby topics. Text comes back lowercase.",
     schema: z.object({
       queries: z.array(z.string().min(1).max(120)).min(1).max(12),
       role: z.enum(['user', 'assistant', 'both']).optional().default('user'),
       from: z.string().optional(),
       to: z.string().optional(),
       limit: z.number().int().min(1).max(100).optional().default(20),
+      sort: z.enum(['relevance', 'oldest', 'newest']).optional().default('relevance'),
     }),
   },
 );

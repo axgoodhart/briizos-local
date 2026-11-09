@@ -164,6 +164,7 @@ async function callModel({
     name: assistant?.model || null,
     temperature: 0.2,
     maxTokens: 1500,
+    purpose: `Briizy · ${assistantId}`,
   });
   const response = await model.invoke(payload.messages);
   const raw = messageText(response);

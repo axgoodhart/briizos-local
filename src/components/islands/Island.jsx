@@ -63,7 +63,7 @@ export function PreviewCard({ island, card, selected, isMain, onOpen }) {
 }
 
 // The size snapper beside the resize handle: Small, Medium, Large.
-function SizeSnapper({ island, onClose }) {
+function SizeSnapper({ island, onClose, onChoose }) {
   const current = shapeOf(island.w, island.h);
   const scale = 1 / Math.max(0.05, getScale());
   useEffect(() => {
@@ -83,7 +83,7 @@ function SizeSnapper({ island, onClose }) {
           data-shape={shape.id}
           aria-pressed={current === shape.id}
           title={`${shape.label} · ${shape.w}×${shape.h}`}
-          onClick={() => { snapIslandShape(island.id, shape.id); onClose(); }}
+          onClick={() => { onChoose(); snapIslandShape(island.id, shape.id); onClose(); }}
         ><i style={{ aspectRatio: `${shape.w} / ${shape.h}` }} /></button>
       ))}
     </div>
@@ -234,16 +234,21 @@ const Island = memo(function Island({
     const el = ref.current;
     setSnapper(true);
     trackPointer(event, {
+      threshold: 3,
       onMove: (dx, dy) => {
         const scale = getScale();
         el.style.width = `${Math.max(ISLAND_MIN.w, size.w + dx / scale)}px`;
         el.style.height = `${Math.max(ISLAND_MIN.h, size.h + dy / scale)}px`;
       },
-      onEnd: (dx, dy) => {
+      onEnd: (dx, dy, e, clicked) => {
         const scale = getScale();
         el.style.width = `${size.w}px`;
         el.style.height = `${size.h}px`;
-        resizeIsland(island.id, { w: size.w + dx / scale, h: size.h + dy / scale });
+        if (!clicked && e) {
+          if (forcedSize) setUi({ tagArrangement: null });
+          if (packed) setIslandView(island.id, 'full');
+          resizeIsland(island.id, { w: size.w + dx / scale, h: size.h + dy / scale });
+        }
       },
     });
   };
@@ -375,10 +380,10 @@ const Island = memo(function Island({
             {marquee && <div className="fo-marquee fo-marquee--card" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           </div>
           {!island.fog && <NodeRail island={island} cards={cards} height={size.h} terminals={terminals} tasks={tasks} />}
-          {!packed && <div className="fo-island__resize" onPointerDown={startResize} />}
+          <div className="fo-island__resize" onPointerDown={startResize} />
         </>
       )}
-      {snapper && <SizeSnapper island={island} onClose={() => setSnapper(false)} />}
+      {snapper && <SizeSnapper island={island} onClose={() => setSnapper(false)} onChoose={() => { if (forcedSize) setUi({ tagArrangement: null }); if (packed) setIslandView(island.id, 'full'); }} />}
     </section>
   );
 });

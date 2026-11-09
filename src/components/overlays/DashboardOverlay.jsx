@@ -56,17 +56,59 @@ function describeKeySource(details) {
   return 'No key is available. Models from this provider stay unavailable until a key is saved here.';
 }
 
+const PROVIDER_ORDER = ['codex', 'claude', 'openai', 'gemini', 'ollama'];
+const PROVIDER_LABELS = { codex: 'Codex', claude: 'Claude', openai: 'OpenAI', gemini: 'Gemini', ollama: 'Ollama (on this Mac)' };
+
+function formatTokens(count) {
+  if (!count) return null;
+  if (count >= 1000000) return `${(count / 1000000).toFixed(count % 1000000 ? 1 : 0)}M`;
+  return `${Math.round(count / 1000)}k`;
+}
+function formatPerMillion(perToken) {
+  return `$${(perToken * 1000000).toFixed(2)}`;
+}
+function formatWhen(timestamp) {
+  if (!timestamp) return null;
+  const minutes = Math.round((Date.now() - timestamp) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  return new Date(timestamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+// One line per provider under the refresh button: where its models came from.
+function describeProviderStatus(status) {
+  if (!status) return 'not checked yet';
+  const unknown = status.count - (status.detailsKnown || 0);
+  switch (status.status) {
+    case 'live': return `${status.count} models from its live list${unknown > 0 ? `, ${unknown} not in the capability catalog yet` : ''}`;
+    case 'catalog': return `${status.count} models from the catalog only${status.error ? ` (live list failed: ${status.error})` : ' (no key saved)'}`;
+    case 'no-key': return 'no key saved';
+    case 'unreachable': return `not running at ${status.host} (${status.error})`;
+    default: return 'no models';
+  }
+}
+function describeCatalogSource(catalog) {
+  if (!catalog?.catalog) return '';
+  const { source, count, fetchedAt } = catalog.catalog;
+  const when = fetchedAt ? formatWhen(fetchedAt) : null;
+  if (source === 'unavailable') return 'Limits, prices and retirement dates are unknown until the capability catalog downloads.';
+  return `Limits, prices and retirement dates come from the LiteLLM catalog (${count.toLocaleString()} entries, ${source === 'network' ? `downloaded ${when}` : source === 'cache' ? `saved copy from ${when}` : `older saved copy from ${when}`}).`;
+}
+
 function ModelTab({ isOpen }) {
   const [modelList, setModelList] = useState([]);
+  const [catalog, setCatalog] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [keyDetails, setKeyDetails] = useState({});
-  const [apiKeyStatus, setApiKeyStatus] = useState({ anthropic: false, openai: false, google: false, codex: false });
+  const [apiKeyStatus, setApiKeyStatus] = useState({ anthropic: false, openai: false, google: false, codex: false, ollama: false });
   const [codexAuth, setCodexAuth] = useState({ installed: true, connected: false });
   const [codexAuthBusy, setCodexAuthBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedModel, setSelectedModel] = useState(null);
   const [keyDrafts, setKeyDrafts] = useState({ openai: '', claude: '', gemini: '' });
+  const [ollamaDraft, setOllamaDraft] = useState('');
   const [savingProvider, setSavingProvider] = useState(null);
   const [modelAccessError, setModelAccessError] = useState('');
+  const [showRetired, setShowRetired] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -76,18 +118,21 @@ function ModelTab({ isOpen }) {
   const loadModels = async () => {
     setLoading(true);
     try {
-      const [models, keys, savedModel, codexStatus, details] = await Promise.all([
+      const [models, keys, savedModel, codexStatus, details, catalogState] = await Promise.all([
         window.api.getModels(),
         window.api.checkApiKeys(),
         window.api.localData.settings.get('selected_model'),
         window.api.getCodexAuthStatus(),
         window.api.getProviderKeyDetails?.(),
+        window.api.modelCatalog?.state(),
       ]);
       setModelList(models || []);
       setSelectedModel(savedModel?.value || null);
       setApiKeyStatus(normalizeKeyStatus(keys));
       setKeyDetails(details || {});
       setCodexAuth(codexStatus || { installed: false, connected: false });
+      setCatalog(catalogState || null);
+      setOllamaDraft((current) => current || catalogState?.ollamaHost || '');
     } catch (err) {
       setModelAccessError('Models could not be loaded. Close Settings and open it again.');
       logger.error('config', 'Failed to load models', err?.message);
@@ -109,10 +154,42 @@ function ModelTab({ isOpen }) {
     });
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || typeof window.api?.onModelCatalogChanged !== 'function') return undefined;
+    return window.api.onModelCatalogChanged(() => loadModels());
+  }, [isOpen]);
+
   const refreshKeys = async () => {
     const [keys, details] = await Promise.all([window.api.checkApiKeys(), window.api.getProviderKeyDetails?.()]);
     setApiKeyStatus(normalizeKeyStatus(keys));
     setKeyDetails(details || {});
+  };
+
+  const refreshCatalog = async () => {
+    setRefreshing(true);
+    setModelAccessError('');
+    try {
+      await window.api.modelCatalog.refresh();
+      await loadModels();
+    } catch (error) {
+      setModelAccessError('The model list could not be refreshed. The Log Panel has the reason.');
+      logger.error('models', 'The model list could not be refreshed from Settings.', { error: error?.message });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const saveOllamaHost = async () => {
+    setSavingProvider('ollama');
+    setModelAccessError('');
+    try {
+      await window.api.modelCatalog.setOllamaHost(ollamaDraft);
+      await loadModels();
+    } catch (error) {
+      setModelAccessError(error?.message || 'The Ollama address could not be saved.');
+    } finally {
+      setSavingProvider(null);
+    }
   };
 
   const toggleCodexAuth = async () => {
@@ -128,7 +205,6 @@ function ModelTab({ isOpen }) {
     }
   };
 
-  // Group models by provider
   const modelsByProvider = modelList.reduce((acc, model) => {
     const provider = model.provider || 'other';
     if (!acc[provider]) acc[provider] = [];
@@ -137,6 +213,7 @@ function ModelTab({ isOpen }) {
   }, {});
 
   const providerCount = Object.keys(modelsByProvider).length;
+  const retiredCount = modelList.filter((model) => model.retired).length;
   const selectedModelObj = modelList.find(m => m.name === selectedModel);
   const providerReady = (provider) => {
     if (provider === 'claude') return apiKeyStatus.claude || apiKeyStatus.anthropic;
@@ -195,16 +272,47 @@ function ModelTab({ isOpen }) {
     return <div className="settings-loading">Loading model configuration...</div>;
   }
 
+  const modelBadges = (model) => {
+    const badges = [];
+    if (model.retired) badges.push({ key: 'retired', kind: 'retired', text: model.successor ? `retired · uses ${model.successor}` : `retired ${model.deprecationDate}` });
+    else if (model.deprecationDate) badges.push({ key: 'retiring', kind: 'retired', text: `retires ${model.deprecationDate}` });
+    if (model.isNew) badges.push({ key: 'new', kind: 'new', text: 'new' });
+    if (model.maxInputTokens) badges.push({ key: 'ctx', text: `${formatTokens(model.maxInputTokens)} in` });
+    if (model.max_tokens) badges.push({ key: 'out', text: `${formatTokens(model.max_tokens)} out` });
+    if (model.supports_vision) badges.push({ key: 'vision', text: 'vision' });
+    if (model.supports_thinking) badges.push({ key: 'thinking', text: 'reasoning' });
+    if (model.costs?.input != null) badges.push({ key: 'cost', text: model.costs.input === 0 && !model.costs.output ? 'free' : `${formatPerMillion(model.costs.input)} / ${formatPerMillion(model.costs.output || 0)} per 1M` });
+    if (model.detailsKnown === false) badges.push({ key: 'unknown', kind: 'unknown', text: 'details not in catalog yet' });
+    if (model.parameterSize) badges.push({ key: 'size', text: model.parameterSize });
+    return badges;
+  };
+
   return (
     <div className="settings-section">
       <h3 className="settings-section-title">Model Configuration</h3>
       {modelAccessError && <p className="settings-error" role="alert">{modelAccessError}</p>}
 
-      {/* Summary */}
       <div className="settings-field">
-        <div data-theme-inline="dashboard-overlay-div-1" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px' }}>
-          <span data-theme-inline="dashboard-overlay-span-1">{providerCount} providers, {modelList.length} models configured</span>
+        <div className="model-catalog-status">
+          <span data-theme-inline="dashboard-overlay-span-1">
+            {catalog?.refreshedAt
+              ? `${providerCount} providers, ${modelList.length} models · list refreshed ${formatWhen(catalog.refreshedAt)}`
+              : `${providerCount} providers, ${modelList.length} models · the list has not refreshed yet`}
+          </span>
+          <button type="button" className="settings-btn" onClick={refreshCatalog} disabled={refreshing || catalog?.refreshing}>
+            {refreshing || catalog?.refreshing ? 'Refreshing…' : 'Refresh now'}
+          </button>
         </div>
+        {catalog?.providers && (
+          <ul className="model-catalog-providers">
+            {Object.values(catalog.providers).map((status) => (
+              <li key={status.label} className={`is-${status.status}`}>{status.label}: {describeProviderStatus(status)}</li>
+            ))}
+          </ul>
+        )}
+        <p className="settings-hint">
+          New models appear here on their own; retired ones hand over to their replacement. {describeCatalogSource(catalog)}
+        </p>
       </div>
 
       <div className="settings-field">
@@ -216,12 +324,18 @@ function ModelTab({ isOpen }) {
           onChange={(event) => selectDefaultModel(event.target.value)}
         >
           {!selectedModelObj && <option value="">Choose a model</option>}
-          {modelList.map((model) => (
+          {modelList.filter((model) => !model.retired || model.name === selectedModel).map((model) => (
             <option key={model.name} value={model.name} disabled={!providerReady(model.provider)}>
-              {model.display_name || model.name}{providerReady(model.provider) ? '' : ' — connect provider first'}
+              {model.display_name || model.name}{model.retired ? ' — retired' : ''}{providerReady(model.provider) ? '' : ' — connect provider first'}
             </option>
           ))}
         </select>
+        {selectedModelObj?.retired && (
+          <p className="settings-hint">
+            {selectedModelObj.display_name} was retired on {selectedModelObj.deprecationDate}.
+            {selectedModelObj.successor ? ` Requests go to ${selectedModelObj.successor} until you pick another model.` : ' Pick another model.'}
+          </p>
+        )}
       </div>
 
       <div className="settings-divider" />
@@ -257,17 +371,13 @@ function ModelTab({ isOpen }) {
               type="password"
               className="settings-input"
               value={keyDrafts[provider]}
+              placeholder={keyDetails[provider]?.saved ? 'Paste a new key to replace the saved one' : 'Paste your API key'}
               onChange={(event) => setKeyDrafts(prev => ({ ...prev, [provider]: event.target.value }))}
-              placeholder={keyDetails[provider]?.saved
-                ? `${keyDetails[provider].saved.masked} saved · paste a replacement`
-                : keyDetails[provider]?.environment
-                  ? `Paste a key to take over from ${keyDetails[provider].environment.variable}`
-                  : 'Enter API key'}
             />
             <button
               type="button"
               className="settings-btn"
-              disabled={!keyDrafts[provider]?.trim() || savingProvider === provider}
+              disabled={savingProvider === provider || !keyDrafts[provider]?.trim()}
               onClick={() => saveProviderKey(provider)}
             >
               {savingProvider === provider ? 'Saving…' : 'Save'}
@@ -286,52 +396,70 @@ function ModelTab({ isOpen }) {
           <p className="settings-hint">{describeKeySource(keyDetails[provider])}</p>
         </div>
       ))}
+      <div className="settings-field" key="key-ollama">
+        <label className="settings-label">
+          Ollama{apiKeyStatus.ollama ? ' · running' : ''}
+        </label>
+        <div className="settings-input-group">
+          <input
+            type="text"
+            className="settings-input"
+            value={ollamaDraft}
+            placeholder="http://localhost:11434"
+            onChange={(event) => setOllamaDraft(event.target.value)}
+          />
+          <button type="button" className="settings-btn" disabled={savingProvider === 'ollama'} onClick={saveOllamaHost}>
+            {savingProvider === 'ollama' ? 'Checking…' : 'Save'}
+          </button>
+        </div>
+        <p className="settings-hint">
+          {apiKeyStatus.ollama
+            ? `Ollama is running at ${catalog?.ollamaHost}; every model you have pulled there is listed below with no key needed.`
+            : `No Ollama server answered at ${catalog?.ollamaHost || 'http://localhost:11434'}. Start Ollama, or enter the address it uses, to run models on this Mac for free.`}
+        </p>
+      </div>
 
       <div className="settings-divider" />
 
-      {/* Models grouped by provider */}
-      {['codex', 'claude', 'openai', 'gemini', 'other'].map(provider => {
-        const models = modelsByProvider[provider];
-        if (!models || models.length === 0) return null;
+      {retiredCount > 0 && (
+        <button type="button" className="model-retired-toggle" onClick={() => setShowRetired((value) => !value)}>
+          {showRetired ? `Hide ${retiredCount} retired model${retiredCount === 1 ? '' : 's'}` : `Show ${retiredCount} retired model${retiredCount === 1 ? '' : 's'}`}
+        </button>
+      )}
+
+      {PROVIDER_ORDER.concat(Object.keys(modelsByProvider).filter((provider) => !PROVIDER_ORDER.includes(provider))).map(provider => {
+        const models = (modelsByProvider[provider] || []).filter((model) => showRetired || !model.retired || model.name === selectedModel);
+        if (!models.length) return null;
         const hasKey = providerReady(provider);
-        const providerLabel =
-          provider === 'claude' ? 'Claude' :
-          provider === 'codex' ? 'Codex' :
-          provider === 'openai' ? 'OpenAI' :
-          provider === 'gemini' ? 'Gemini' : 'Other';
+        const status = catalog?.providers?.[provider];
         return (
-          <div key={provider} style={{ marginBottom: 16 }}>
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              marginBottom: 8,
-            }}>
+          <div key={provider} className="model-group">
+            <div className="model-group-head">
               <span data-theme-inline="dashboard-overlay-span-4" data-theme-state-color={(hasKey ? '0' : '1')}>
-                {providerLabel}
+                {PROVIDER_LABELS[provider] || 'Other'}
               </span>
               {!hasKey && (
-                <span data-theme-inline="dashboard-overlay-span-5">({provider === 'codex' ? 'not connected' : 'no API key'})</span>
+                <span data-theme-inline="dashboard-overlay-span-5">({provider === 'codex' ? 'not connected' : provider === 'ollama' ? 'not running' : 'no API key'})</span>
               )}
-              <span data-theme-inline="dashboard-overlay-span-6">({models.length} models)</span>
+              <span data-theme-inline="dashboard-overlay-span-6" className="model-group-meta">
+                ({models.length} models{status?.status === 'live' ? ', live list' : status?.status === 'catalog' ? ', from catalog' : ''})
+              </span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <div className="model-rows">
               {models.map(model => (
                 <div
                   key={model.name}
-                  data-theme-inline="dashboard-overlay-div-3" data-theme-state-opacity={(hasKey ? '0' : '1')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px' }}
+                  className={`model-row${hasKey ? '' : ' is-unavailable'}${model.retired ? ' is-retired' : ''}`}
+                  data-theme-inline="dashboard-overlay-div-3" data-theme-state-opacity={(hasKey ? '0' : '1')}
                 >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <div className="model-row-name">
                     <span data-theme-inline="dashboard-overlay-span-7">{model.display_name}</span>
-                    <span data-theme-inline="dashboard-overlay-span-8">{model.model}</span>
+                    <span data-theme-inline="dashboard-overlay-span-8" className="model-row-id">{model.model}</span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {model.max_tokens && (
-                      <span data-theme-inline="dashboard-overlay-span-9" style={{ padding: '2px 6px' }}>{(model.max_tokens / 1000).toFixed(0)}k tokens</span>
-                    )}
-                    {model.supports_thinking && (
-                      <span data-theme-inline="dashboard-overlay-span-10" style={{ padding: '2px 6px' }}>thinking</span>
-                    )}
+                  <div className="model-badges">
+                    {modelBadges(model).map((badge) => (
+                      <span key={badge.key} className={`model-badge${badge.kind ? ` is-${badge.kind}` : ''}`} data-theme-inline={badge.key === 'thinking' ? 'dashboard-overlay-span-10' : 'dashboard-overlay-span-9'}>{badge.text}</span>
+                    ))}
                   </div>
                 </div>
               ))}

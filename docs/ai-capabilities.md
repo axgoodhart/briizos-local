@@ -28,13 +28,27 @@ You can see and change which model powers each capability in the **AI Routing** 
 
 ### Supported AI Providers
 
-briizOS works with three cloud AI providers. You bring your own API key for whichever one(s) you want to use.
+briizOS works with three cloud AI providers plus models running on your own Mac. You bring your own API key for the cloud ones.
 
-- **Anthropic (Claude)** — Claude Sonnet 4.6 is the default if nothing else is configured.
-- **OpenAI (GPT)** — Full support including GPT-6.1 Sol, GPT-6 Luna, GPT-5.6, reasoning models (o1, o3), and the Responses API. Also supports reasoning effort levels: Fast, Light, Medium, High, Extra High, Max.
-- **Google (Gemini)** — All current Gemini models.
+- **Anthropic (Claude)**
+- **OpenAI (GPT)** — including reasoning effort levels (Fast, Light, Medium, High, Extra High, Max) where a model accepts them.
+- **Google (Gemini)**
+- **Ollama** — any model you have pulled into Ollama on this Mac, free and offline. Enter its address in Settings → Models if it is not the default one.
 
 There is also a **Codex Subscription** connector for users who authenticate through OpenAI's Codex app. Codex can power Chat but cannot power Execubriiz (which needs structured tool calls that Codex doesn't support).
+
+### The model list updates itself
+
+Nothing about a model is typed into briizOS by hand.
+
+- When briizOS opens, and every six hours after, each provider is asked for its current model list using your saved key. New models appear in Settings → Models on their own; models a provider drops disappear.
+- Limits, prices, and retirement dates come from the community LiteLLM catalog, downloaded once a day. Each model row shows its context size, whether it can see images or reason, and its price per million tokens.
+- A model past its retirement date is marked retired. If the catalog names a replacement, requests to the retired model are sent to the replacement and the Log Panel says so, so a retirement never breaks a saved choice.
+- The **Refresh now** button in Settings → Models runs all of this immediately. Every refresh is written to the Log Panel with what each provider answered.
+
+### Retries, fallbacks and cost
+
+Every request to a provider passes through an AI gateway that runs inside briizOS (no separate server). It retries on rate limits and provider outages, enforces a timeout, and translates Gemini and Ollama requests into the shape they expect. After each reply the Log Panel shows the tokens used and the cost in dollars, worked out from the catalog price for that model.
 
 ### What the AI Can See and Do
 

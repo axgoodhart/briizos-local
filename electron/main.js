@@ -68,7 +68,6 @@ const islandFs = require('./island-fs');
 const islandAi = require('./island-ai');
 const { registerIslandWorkspace, stopAllIslandProcesses } = require('./island-workspace');
 const { registerTerminals } = require('./terminal-pty');
-const { registerIslandApperture } = require('./island-apperture');
 // briizy work memory: supervised native capture helper + indexer + assistants.
 // Screen data is local-only and stays outside the SyncContract entirely.
 const { createBriizy } = require('./briizy');
@@ -874,6 +873,7 @@ async function providerKeyStatus() {
     gemini: local.gemini || !!process.env.GEMINI_API_KEY || !!process.env.GOOGLE_API_KEY,
     google: local.gemini || !!process.env.GEMINI_API_KEY || !!process.env.GOOGLE_API_KEY,
     codex: codex.connected,
+    ollama: modelCatalog.isOllamaConnected(),
   };
 }
 function maskSecret(value) {
@@ -905,6 +905,7 @@ function logProviderCredentialSources() {
 }
 async function broadcastProviderKeysChanged(provider, action) {
   langgraph.resetCache(); // cached chat agents keep the key they were built with
+  modelCatalog.refresh({ reason: `${provider} key ${action}` }).catch(() => {}); // the provider's live list depends on the key
   const status = await providerKeyStatus();
   const details = providerKeyDetails();
   BrowserWindow.getAllWindows().forEach((window) => {
@@ -921,6 +922,9 @@ async function broadcastProviderKeysChanged(provider, action) {
   });
 }
 ipcMain.handle('models-check-api-keys', () => providerKeyStatus());
+ipcMain.handle('models-catalog-state', () => modelCatalog.state());
+ipcMain.handle('models-catalog-refresh', () => modelCatalog.refresh({ reason: 'refresh button in Settings', force: true }));
+ipcMain.handle('models-ollama-host-set', (_event, host) => modelCatalog.setOllamaHost(host));
 ipcMain.handle('models-provider-key-details', () => providerKeyDetails());
 ipcMain.handle('models-set-api-key', async (_event, provider, apiKey) => {
   localDataService.setProviderApiKey(provider, apiKey);
@@ -946,6 +950,7 @@ ipcMain.handle('ai-is-configured', async () => {
 // === AI Capability Routing IPC Handlers ===
 // One pane to choose and diagnose which model powers each briizOS capability.
 const aiRouting = require('./ai-routing');
+const modelCatalog = require('./model-catalog');
 ipcMain.handle('ai-routing-state', () => aiRouting.routingState(localDataService));
 ipcMain.handle('ai-routing-set', (_event, capabilityId, modelName) => aiRouting.setRoute(localDataService, capabilityId, modelName, logger));
 ipcMain.handle('ai-routing-test', (_event, capabilityId) => aiRouting.testRoute(localDataService, capabilityId, logger));
@@ -1162,7 +1167,6 @@ ipcMain.handle('island-consolidate-project', async (_event, projectName, filePat
 
 registerIslandWorkspace({ ipcMain });
 registerTerminals({ ipcMain });
-registerIslandApperture({ ipcMain });
 
 ipcMain.handle('island-autotag-suggest', async (_event, input) => islandAi.runAutoTag(input || {}));
 ipcMain.handle('island-hunt-run', async (event, input) => islandAi.runHunt(input || {}, (update) => {
@@ -1213,6 +1217,19 @@ app.whenReady().then(() => {
   setLogPersistence((entry) => localDataService?.appendLog(entry));
   localDataService.ensureDefaultModelProfiles();
   bootstrapBundledModelCredentials();
+  // Model list, limits, prices and retirements refresh themselves; see electron/model-catalog.js.
+  modelCatalog.initialize({
+    service: localDataService,
+    logger,
+    cacheDir: path.join(app.getPath('userData'), 'model-catalog'),
+    onChanged: (summary) => {
+      langgraph.resetCache(); // cached chat agents hold the old profile
+      BrowserWindow.getAllWindows().forEach((window) => {
+        if (!window.isDestroyed()) window.webContents.send('model-catalog-changed', summary);
+      });
+    },
+  });
+  modelCatalog.start();
   if (!localDataService.getSetting('agent_config')) {
     localDataService.setSetting('agent_config', DEFAULT_AGENT_CONFIG);
   }

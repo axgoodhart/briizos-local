@@ -845,7 +845,7 @@
     --palette-accent-briizlogo: rgb(191, 234, 191);
     --palette-accent-primary: #00e5e5;
     --palette-accent-primary-soft: #a4ac8d;
-    --palette-neon-accent: #00ff88;
+    --palette-accent-neon: #00ff88;
     --palette-success: #4caf50;
     --palette-warning: #ffd54f;
     --palette-danger: red;
@@ -1170,7 +1170,7 @@
     --fdock-height: 52px;}
 /* Terminal colors for light themes; any theme section can override these tokens. */
 :root[data-theme-mode='light'] {
-    --ui-terminal-bg: #f6f7f3;
+    --ui-terminal-bg: color-mix(in srgb, var(--palette-accent-neon), var(--palette-accent-primary));
     --ui-terminal-fg: #1d2421;
     --ui-terminal-cursor-text: white;
     --ui-terminal-ansi-0: #3b4540;
@@ -1395,7 +1395,7 @@ body {
     --vertical-header-width: var(--app-v-head-w, 96px);
     position:relative;}
         .app--vertical-header .app-header{
-    background: var(--ui-v-header-bg, --ui-header-bg) !important}
+    background: var(--ui-vertical-header-bg, --ui-header-bg) !important}
 .app--vertical-header .app-header {
     position: absolute;
     inset: 0 auto 0 0;
@@ -2479,7 +2479,7 @@ body {
     font-weight: 700;
     font-size: var(--cc-font-size-small);}
 .log-message {
-    color: var(--palette-neon-accent);
+    color: var(--palette-accent-neon);
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -2510,7 +2510,7 @@ body {
     line-height: 1.45;}
 .log-full-message {
     margin: 0 0 7px;
-    color: var(--palette-neon-accent);
+    color: var(--palette-accent-neon);
     font-weight: 600;
     line-height: 1.45;}
 .log-evidence-list {
@@ -2898,7 +2898,7 @@ body {
     overflow: hidden;}
 .task-progress-bar {
     height: 100%;
-    background: linear-gradient(90deg, var(--palette-accent-primary), var(--palette-neon-accent));
+    background: linear-gradient(90deg, var(--palette-accent-primary), var(--palette-accent-neon));
     border-radius: var(--cc-radius-slight);
     transition: width 0.3s ease;}
 .task-percent {
@@ -3149,7 +3149,7 @@ body {
 }
 .deck-add-btn {
     background: rgba(120, 0, 160, 0.35);
-    color: var(--palette-neon-accent);}
+    color: var(--palette-accent-neon);}
 #task-inputs {
         display: flex;
             align-items: center;
@@ -3272,7 +3272,7 @@ border:none;
     overflow: hidden;}
 .progress-bar-fill {
     height: 100%;
-    background: linear-gradient(90deg, var(--palette-accent-primary), var(--palette-neon-accent));
+    background: linear-gradient(90deg, var(--palette-accent-primary), var(--palette-accent-neon));
     border-radius: var(--cc-radius-slight);
     transition: width 0.3s ease;}
 .progress-percent {
@@ -3686,6 +3686,112 @@ border:none;
     color: var(--palette-warning);}
 .routing-message.is-error {
     color: var(--palette-danger);}
+/* Model tab — self-updating list: refresh status, provider sources, dense rows with capability badges */
+.model-catalog-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cc-gap-large);
+    font-size: var(--cc-font-size-small);
+    color: var(--ui-settings-hint);}
+.model-catalog-status .settings-btn {
+    flex: none;
+    font-size: var(--cc-font-size-small);}
+.model-catalog-providers {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--cc-font-size-small);
+    color: var(--ui-settings-hint);}
+.model-catalog-providers li::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+    background: var(--palette-text-muted);}
+.model-catalog-providers li.is-live::before {
+    background: var(--palette-success);}
+.model-catalog-providers li.is-catalog::before,
+.model-catalog-providers li.is-no-key::before {
+    background: var(--palette-warning);}
+.model-catalog-providers li.is-error::before,
+.model-catalog-providers li.is-unreachable::before {
+    background: var(--palette-danger);}
+.model-retired-toggle {
+    align-self: flex-start;
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0 0 6px 0;
+    color: var(--palette-accent-primary);
+    font-size: var(--cc-font-size-small);
+    font-family: inherit;
+    cursor: pointer;}
+.model-group {
+    margin-bottom: 12px;}
+.model-group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: var(--cc-font-size-small);}
+.model-group-meta {
+    color: var(--ui-settings-hint);}
+.model-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;}
+.model-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--ui-settings-input-bg);
+    border: 1px solid var(--ui-settings-input-border);
+    border-radius: var(--cc-radius-slight);}
+.model-row.is-unavailable {
+    opacity: 0.55;}
+.model-row.is-retired {
+    opacity: 0.5;}
+.model-row-name {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;}
+.model-row-id {
+    font-size: var(--cc-font-size-small);
+    color: var(--ui-settings-hint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;}
+.model-badges {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    flex-wrap: wrap;}
+.model-badge {
+    padding: 1px 6px;
+    border: 1px solid var(--ui-settings-input-border);
+    border-radius: var(--cc-radius-slight);
+    font-size: var(--cc-font-size-small);
+    color: var(--ui-settings-hint);
+    white-space: nowrap;}
+.model-badge.is-new {
+    color: var(--palette-success);
+    border-color: color-mix(in srgb, var(--palette-success) 50%, transparent);}
+.model-badge.is-retired {
+    color: var(--palette-warning);
+    border-color: color-mix(in srgb, var(--palette-warning) 50%, transparent);}
+.model-badge.is-unknown {
+    font-style: italic;}
 .settings-radio-group {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -5629,7 +5735,7 @@ border:none;
     --palette-accent-briizlogo: rgb(255, 255, 255);
     --palette-accent-primary: #e1e9db;
     --palette-accent-primary-soft: #cbd4c7;
-    --palette-neon-accent: #f5fdee;
+    --palette-accent-neon: #f5fdee;
     --palette-success: #9a998f;
     --palette-warning: #ffffff;
     --palette-danger: #c3ccc0;
@@ -5931,7 +6037,7 @@ border:none;
     --palette-accent-briizlogo: rgb(255, 248, 133);
     --palette-accent-primary: #fceb34;
     --palette-accent-primary-soft: #fb85c2;
-    --palette-neon-accent: #fff800;
+    --palette-accent-neon: #fff800;
     --palette-success: #ff52c5;
     --palette-warning: #fff834;
     --palette-danger: #ff55d3;
@@ -6236,7 +6342,7 @@ border:none;
     --palette-accent-primary-soft: #9d4edd;
     --palette-accent-briizlogo: #e0aaff;
     --palette-accent-primary: #7b2cbf;
-    --palette-neon-accent: #3cff00;
+    --palette-accent-neon: #3cff00;
     --palette-success: #00ffa3;
     --palette-warning: #ffbe0b;
     --palette-danger: #ff0054;
@@ -6538,7 +6644,7 @@ border:none;
     --palette-accent-briizlogo: #e0fff7;
     --palette-accent-primary: gold;
     --palette-accent-primary-soft: rgb(150, 68, 54);
-    --palette-neon-accent: violet;
+    --palette-accent-neon: violet;
     --palette-success: white;
     --palette-warning: orange;
     --palette-danger: magenta;
@@ -6842,7 +6948,7 @@ border:none;
     --palette-accent-briizlogo: rgb(255, 208, 198);
     --palette-accent-primary: #d6a67a;
     --palette-accent-primary-soft: #bfae9f;
-    --palette-neon-accent: #d8c699;
+    --palette-accent-neon: #d8c699;
     --palette-success: #5bbe62;
     --palette-warning: #f0c024;
     --palette-danger: #f9786a;
@@ -7158,7 +7264,7 @@ border:none;
     --palette-accent-briizlogo: #93a1a1;
     --palette-accent-primary: #93a1a1;
     --palette-accent-primary-soft: #93a1a1;
-    --palette-neon-accent: #93a1a1;
+    --palette-accent-neon: #93a1a1;
     --palette-success: #93a1a1;
     --palette-warning: #93a1a1;
     --palette-danger: #d33682;
@@ -7454,7 +7560,7 @@ border:none;
     --chat-input-text-color: #b79ff2;
     --palette-accent-primary: #ffbf8e;
     --palette-accent-primary-soft: #caac8b;
-    --palette-neon-accent: #9aeaff;
+    --palette-accent-neon: #9aeaff;
     --palette-success: #f28ddc;
     --palette-warning: #c6daff;
     --palette-danger: #0fbb77;
@@ -7579,7 +7685,7 @@ border:none;
     --palette-accent-briizlogo: #ffffff;
     --palette-accent-primary: #ffffff;
     --palette-accent-primary-soft: #cccccc;
-    --palette-neon-accent: #f0f0f0;
+    --palette-accent-neon: #f0f0f0;
     --palette-success: #e0e0e0;
     --palette-warning: #999999;
     --palette-danger: #444444;
@@ -7879,7 +7985,7 @@ border:none;
     --palette-accent-briizlogo: #FFE9F0;
     --palette-accent-primary: #FF86B3;
     --palette-accent-primary-soft: #FFCFE6;
-    --palette-neon-accent: #AEE9FF;
+    --palette-accent-neon: #AEE9FF;
     --palette-success: #6BD3A9;
     --palette-warning: #FFD6A5;
     --palette-danger: #FF7A85;
@@ -7977,7 +8083,7 @@ border:none;
     --layout-bg-primary: #041022;
     --layout-bg-panel: #061124;
     --layout-bg-panel-header: #071225;
-    --layout-accent-cyan: var(--palette-neon-accent);
+    --layout-accent-cyan: var(--palette-accent-neon);
     --layout-accent-cyan-dim: rgba(174, 233, 255, 0.14);
     --layout-accent-cyan-glow: rgba(174, 233, 255, 0.3);
     --layout-accent-orange: #FFB86B;
@@ -8177,7 +8283,7 @@ border:none;
     --panel-inner-shadow: orange;
     --chat-input-text-color: rgb(236, 237, 232);
     --palette-accent-primary: rgb(206, 95, 161);
-    --palette-neon-accent: rgb(243, 243, 243);
+    --palette-accent-neon: rgb(243, 243, 243);
     --palette-success: #4caf50;
     --palette-warning: #ffd54f;
     --palette-danger: #ff6b6b;
@@ -8279,7 +8385,7 @@ border:none;
     --ui-controlbar-filter-hover: blur(0px) brightness(2) saturate(1);
     --layout-bg-primary: rgb(206, 95, 161);
     --layout-bg-panel: radial-gradient(circle at 2px 2px, rgba(255, 255, 255, 0.05) 1px, transparent 0) 0 0 / 20px 20px, linear-gradient(45deg, #0f0c29, #302b63, #24243e);
-    --layout-bg-panel-header: linear-gradient(to top, blue, rgb(203, 98, 12) 80%);
+    --layout-bg-panel-header: linear-gradient(to top right, blue, rgb(203, 98, 12) 80%);
     --layout-accent-cyan: rgb(206, 95, 161);
     --layout-accent-cyan-dim: rgb(255, 255, 255);
     --layout-accent-cyan-glow: rgb(206, 95, 161);
@@ -8486,7 +8592,7 @@ border:none;
     --palette-accent-briizlogo: #abddff;
     --palette-accent-primary: rgb(255, 255, 255);
     ;
-    --palette-neon-accent: #e0ccdc;
+    --palette-accent-neon: #e0ccdc;
     --palette-success: #e0ccdc;
     --palette-warning: #e0ccdc;
     --palette-danger: #ada7c2;
@@ -8498,7 +8604,7 @@ border:none;
     --palette-text-dim: #583b55;
     --palette-white: #ffffff;
     --ui-body-bg: black;
-    --ui-app-bg: linear-gradient(185deg, yellow, pink, skyblue, cyan);
+    --ui-app-bg: linear-gradient(185deg, purple, pink, skyblue, cyan);
     --ui-app-border: 2px solid rgba(171, 221, 255, 0.4);
     --ui-app-shadow: 0 0 50px rgba(88, 59, 85, 0.9), inset 0 0 20px rgba(53, 152, 125, 0.15);
     --ui-text-primary: #fff;
@@ -8521,7 +8627,7 @@ border:none;
     --ui-chat-input-bg: rgba(88, 59, 85, 0.95);
     --ui-chat-input-text: #ffffff;
     --ui-chat-placeholder: rgba(53, 152, 125, 0.4);
-    --ui-modal-bg: linear-gradient(to top left, rgba(550, 90, 125, 1), brown,pink, deepskyblue);
+    --ui-modal-bg: var(--ui-app-bg);
     --ui-modal-border: rgba(53, 152, 125, 0.6);
     --ui-modal-header-bg: linear-gradient(rgba(196, 173, 4), rgba(53, 152, 225,1));
     --ui-modal-header-border: rgba(53, 152, 125, 0.2);
@@ -8790,7 +8896,7 @@ border:none;
     --palette-accent-briizlogo: rgb(175, 239, 188);
     --palette-accent-primary: #9edaa5;
     --palette-accent-primary-soft: #81b882;
-    --palette-neon-accent: #aae9b5;
+    --palette-accent-neon: #aae9b5;
     --palette-success: #71a671;
     --palette-warning: #acebb8;
     --palette-danger: #82b178;
@@ -9088,7 +9194,7 @@ border:none;
     --palette-accent-briizlogo: rgb(191, 234, 191);
     --palette-accent-primary: #00e5e5;
     --palette-accent-primary-soft: #a4ac8d;
-    --palette-neon-accent: #00ff88;
+    --palette-accent-neon: #00ff88;
     --palette-success: #4caf50;
     --palette-warning: #ffd54f;
     --palette-danger: #ff6b6b;
@@ -9382,7 +9488,7 @@ border:none;
     --ui-app-border-radius: 10px;
     --chat-input-text-color: rgb(255, 48, 20);
     --palette-accent-primary: rgb(241, 255, 117);
-    --palette-neon-accent: rgb(122, 115, 178);
+    --palette-accent-neon: rgb(122, 115, 178);
     --palette-success: #4caf50;
     --palette-warning: #ffd54f;
     --palette-danger: #ff6b6b;
@@ -9967,7 +10073,7 @@ border:none;
     --chat-input-text-color: white;
     --palette-accent-primary: #72ddd9;
     --palette-accent-primary-soft: #62c7c3;
-    --palette-neon-accent: #b1ffdb;
+    --palette-accent-neon: #b1ffdb;
     --palette-success: #99d8ac;
     --palette-warning: #fff59d;
     --palette-danger: #ff9e8e;
@@ -9985,7 +10091,7 @@ border:none;
     --ui-text-primary: var(--palette-text-main);
     --ui-header-text: var(--palette-white);
     --ui-header-bg: url(https://i.ibb.co/99vdhvrS/briizos.png);
-    --ui-v-header-bg: url(https://i.ibb.co/JRvfw5rP/Wasn-t-There-a-Piano-Here-blur.png);
+    --ui-vertical-header-bg: url(https://i.ibb.co/JRvfw5rP/Wasn-t-There-a-Piano-Here-blur.png);
     --ui-controlbar-bg-size: 200% 800%;
     --ui-controlbar-bg-position: 50% 10%;
     --ui-controlbar-bg-speed: 1000s;
@@ -10064,8 +10170,8 @@ border:none;
     --ui-markdown-th-bg: #72ddd91a;
     --ui-controlbar-bg: var(--ui-header-bg);
     --ui-controlbar-shadow: inset 0 0 10px #ffffff14, inset 0 0 22px #e0ab9329;
-    --ui-controlbar-filter: blur(0px) brightness(0.92) saturate(0.65);
-    --ui-controlbar-filter-hover: blur(0px) brightness(1.05) saturate(0.85);
+    --ui-controlbar-filter: contrast(2)blur(0px) brightness(.8) saturate(0.65);
+    --ui-controlbar-filter-hover: contrast(2)blur(0px) brightness(1) saturate(0.65);
     --layout-bg-primary: #141d24;
     --layout-bg-panel: #141d24;
     --layout-bg-panel-header: #121b21;
@@ -10117,7 +10223,7 @@ border:none;
     --chat-input-text-color: deepskyblue;
     --palette-accent-primary: #3fe6ff;
     --palette-accent-primary-soft: #22c7dd;
-    --palette-neon-accent: #4dffb3;
+    --palette-accent-neon: #4dffb3;
     --palette-success: #42d392;
     --palette-warning: #ffd27a;
     --palette-danger: #ff5b8a;
@@ -10238,7 +10344,7 @@ border:none;
     --chat-input-text-color: #898b75;
     --palette-accent-primary: #9c9b8a;
     --palette-accent-primary-soft: #918e7e;
-    --palette-neon-accent: #aa9d95;
+    --palette-accent-neon: #aa9d95;
     --palette-success: #9b9089;
     --palette-warning: #a69daa;
     --palette-danger: #77818b;
@@ -10359,7 +10465,7 @@ border:none;
     --chat-input-text-color: #966f7e;
     --palette-accent-primary: #a2838f;
     --palette-accent-primary-soft: #9d7e89;
-    --palette-neon-accent: #af949f;
+    --palette-accent-neon: #af949f;
     --palette-success: #9d818b;
     --palette-warning: #af949e;
     --palette-danger: #8e6a78;
@@ -10480,7 +10586,7 @@ border:none;
     --palette-accent-briizlogo: #dffbff;
     --palette-accent-primary: #7feaff;
     --palette-accent-primary-soft: #b8f5ff;
-    --palette-neon-accent: #cffff7;
+    --palette-accent-neon: #cffff7;
     --palette-success: #73efc6;
     --palette-warning: #ffd584;
     --palette-danger: #ff8fa8;
@@ -10785,7 +10891,7 @@ border:none;
     --palette-accent-briizlogo: rgb(221, 197, 183);
     --palette-accent-primary: #bbbf92;
     --palette-accent-primary-soft: #ef8dbd;
-    --palette-neon-accent: white;
+    --palette-accent-neon: white;
     --palette-success: #ce7e6e;
     --palette-warning: #fdb2b5;
     --palette-danger: #b670a4;
@@ -11090,7 +11196,7 @@ border:none;
     --palette-accent-briizlogo: #d4a772;
     --palette-accent-primary: rgba(255, 240, 140);
     ;
-    --palette-neon-accent: #89d347;
+    --palette-accent-neon: #89d347;
     --palette-success: #7ed558;
     --palette-warning: #b0c916;
     --palette-danger: #da7660;
@@ -11393,7 +11499,7 @@ border:none;
     --palette-accent-briizlogo: #ffffff;
     --palette-accent-primary: #lightgreen;
     --palette-accent-primary-soft: #ffffff;
-    --palette-neon-accent: lightblue;
+    --palette-accent-neon: lightblue;
     --palette-success: lime;
     --palette-warning: goldenrod;
     --palette-danger: violet;
@@ -11689,7 +11795,7 @@ border:none;
     --chat-input-text-color: #fcfccf;
     --palette-accent-primary: #7c955e;
     --palette-accent-primary-soft: #7a945d;
-    --palette-neon-accent: #a0c07a;
+    --palette-accent-neon: #a0c07a;
     --palette-success: #7c955e;
     --palette-warning: #bcd193;
     --palette-danger: #7a945d;
@@ -12406,7 +12512,7 @@ border:none;
     display: none;}
 .briizify-section {
     --bzf-accent: var(--palette-accent-primary, #00e5e5);
-    --bzf-glow: var(--palette-neon-accent, #00ff88);
+    --bzf-glow: var(--palette-accent-neon, #00ff88);
     --bzf-warn: var(--palette-warning, #ffd54f);
     --bzf-danger: var(--palette-danger, #ff6b6b);
     --bzf-orange: var(--layout-accent-orange, #ff6b35);
@@ -14680,6 +14786,8 @@ border:none;
     color: #74dcea;}
 #tasks-icon {
     color: #ffd36b;}
+#stylofact-icon {
+    color: #f0a35e;}
 .cb-label {
     position: relative;
     display: flex;
@@ -14704,7 +14812,7 @@ border:none;
 .cb-toggle:focus-visible .cb-label,
 .cb-toggle:hover .cb-label {
     opacity: 1;
-    transform: translateY(0);}
+    transform: translateY(8px);}
 .cb-toggle--control-bar::after {
     display: none;}
 .cb-toggle--control-bar.active #controlBar-icon {
@@ -14736,6 +14844,8 @@ border:none;
     --cb-accent: #74dcea;}
 .cb-toggle[data-dock-item="tasks"] {
     --cb-accent: #ffd36b;}
+.cb-toggle[data-dock-item="stylofact"] {
+    --cb-accent: #f0a35e;}
 .control-bar-dock.control-bar-dock--current.control-bar-dock--vertical {
     flex-direction: column;
     justify-content: center;
@@ -14926,7 +15036,8 @@ border:none;
 .control-bar-dock.control-bar-dock--macos #island-icon,
 .control-bar-dock.control-bar-dock--macos #notefalls-icon,
 .control-bar-dock.control-bar-dock--macos #sources-icon,
-.control-bar-dock.control-bar-dock--macos #tasks-icon {
+.control-bar-dock.control-bar-dock--macos #tasks-icon,
+.control-bar-dock.control-bar-dock--macos #stylofact-icon {
     color: rgba(247, 252, 255, 0.95);
     -webkit-text-stroke: 0;}
 .control-bar-dock.control-bar-dock--macos .cb-label {
@@ -14957,7 +15068,8 @@ border:none;
 .control-bar-dock.control-bar-dock--macos .cb-toggle:focus-visible .cb-label {
     opacity: 1;
     filter: brightness(1);
-    transform: translateY(-120%)translateX(-50%)scale(1.1);}
+    backdrop-filter:blur(1.5px);
+    transform: translateY(0%)translateX(-50%)scale(1.1);}
 .control-bar-dock.control-bar-dock--macos .cb-toggle:active {
     transform: translateY(-5px) scale(1.16);}
 .control-bar-dock.control-bar-dock--macos .cb-toggle:focus-visible {
@@ -18342,7 +18454,7 @@ border:none;
     --stylofact-ink-wash: color-mix(in srgb, var(--stylofact-ink) 8%, transparent);
     --stylofact-error-bg: color-mix(in srgb, var(--stylofact-red) 55%, var(--stylofact-code-bg));
     color: var(--stylofact-ink);
-    background: linear-gradient(to bottom right, black 80%, var(--chat-input-border-color) 200%);
+    background: linear-gradient(to bottom right, transparent, black);
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -25297,6 +25409,7 @@ body.is-widgetbar-dragging webview {
     flex: 1;
     min-width: 0;
     min-height: 0;
+    border-radius:var(--ui-border-radius, 6px);
     overflow: hidden;}
 /* A recolored copy is built hidden on top of the visible one, then swapped in. */
 .live-terminal__layer {
@@ -26154,7 +26267,9 @@ html.app-drag-selection-lock webview {
     opacity: 1;}
 .interaction-panel .conversation-tag-add {
     display: flex;
+    font-family:SF Pro Display !important;
     flex: 0 0 auto;
+    font-weight:400;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
@@ -26162,6 +26277,7 @@ html.app-drag-selection-lock webview {
     height: 20px;
     padding: 0;
     cursor: pointer;
+    color:blue;
     transition: color 120ms linear, transform 80ms linear;}
 .interaction-panel .conversation-tag-add:active:not(:disabled) {
     transform: translateY(1px);}
@@ -26445,9 +26561,9 @@ html.app-drag-selection-lock webview {
 .interaction-panel .conversation-tag-add {
     border: 1px dashed var(--interaction-line);
     border-radius: var(--cc-radius-huge, 999px);
-    background: transparent;
-    color: var(--interaction-text-muted);
-    font-family: var(--ui-font-main, inherit);
+    background: color-mix(in oklab, var(--palette-accent-primary) 40%, black);
+    color: var(--palette-accent-primary);
+    font-family: var(--ui-button-main, inherit);
     font-size: var(--cc-font-size-small, 13px);}
 .interaction-panel .conversation-tag-add:hover {
     border-style: solid;
@@ -27708,6 +27824,16 @@ input):focus-visible {
 .fo-top__btn[aria-pressed='true'] {
     transform: translateY(-1px);
     background: rgba(255, 255, 255, 0.09);}
+.fo-top__autotag {
+    display: flex;
+    gap: 5px;
+    width: auto;
+    padding: 0 9px;
+    font-size: 11px;
+    white-space: nowrap;}
+.fo-top__autotag:disabled {
+    opacity: 0.6;
+    cursor: wait;}
 .fo-top__desk {
     display: flex;
     align-items: center;
@@ -29404,15 +29530,6 @@ tr[data-kind='cost'] .fo-money__kind {
     display: flex;
     gap: 6px;
     margin-top: auto;}
-.fo-agent__faces {
-    flex: none;
-    padding: 1px;
-    border-radius: 9px;}
-.fo-agent__faces button {
-    height: 18px;
-    padding: 0 7px;
-    border-radius: 8px;
-    font-size: 10.5px;}
 .fo-agent[data-history='true'] .fo-agent__form,
 .fo-agent[data-history='true'] .fo-agent__goal-input {
     flex: none;}
@@ -29530,9 +29647,6 @@ button.fo-agent__cmd-line:disabled {
     font-weight: 650;
     letter-spacing: 0.02em;
     line-height: 13px;}
-.fo-agent__src[data-source='apperture'] {
-    border-color: rgba(53, 208, 208, 0.34);
-    color: #5fe0e0;}
 .fo-agent__tasklog {
     margin: 1px 0 4px 7px;
     padding: 1px 0 1px 9px;
@@ -29552,46 +29666,6 @@ button.fo-agent__cmd-line:disabled {
 .fo-agent__tasklog li[data-type='response'] {
     color: var(--fo-text);
     font-style: italic;}
-.fo-apx__where {
-    display: block;
-    margin-top: -5px;
-    overflow: hidden;
-    font-size: 10.5px;
-    text-overflow: ellipsis;}
-.fo-apx__counts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;}
-.fo-apx__section {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;}
-.fo-apx__kind {
-    flex: none;
-    min-width: 46px;
-    color: #5fe0e0;
-    font-family: var(--fo-mono);
-    font-size: 9.5px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;}
-.fo-apx__kind[data-kind='mockup'] {
-    color: #a48af7;}
-.fo-apx__kind[data-kind='scene'] {
-    color: #f08bd4;}
-.fo-apx__kind[data-kind='sprites'] {
-    color: var(--fo-amber);}
-.fo-apx__kind[data-kind='code'] {
-    color: var(--fo-neon);}
-.fo-apx__note {
-    margin: 0;
-    color: var(--fo-soft);
-    font-size: 12px;
-    line-height: 1.4;}
-.fo-apx__note[data-tone='error'] {
-    color: #fca5a5;}
-.fo-agent__actions .fo-apx__launch {
-    flex: 1;}
-
 /* Planning card */
 .fo-plan {
     position: relative;
@@ -31462,8 +31536,7 @@ background:transparent;
   --stylofact-error-bg: color-mix(in srgb, var(--stylofact-red) 55%, var(--stylofact-code-bg));
   color: var(--stylofact-ink);
   background:
-    linear-gradient(90deg, transparent 0 31px, var(--stylofact-accent-wash) 31px 32px, transparent 32px),
-    var(--stylofact-paper);
+  linear-gradient(to top left, transpaent, black);
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -31765,7 +31838,7 @@ background:transparent;
   --stylofact-space-md: 16px;
   --stylofact-space-lg: 24px;
   --stylofact-space-xl: 32px;
-  background: var(--stylofact-paper);
+  background: linear-gradient(to bottom right, transparent);
   font-family: var(--stylofact-font);
 background:  linear-gradient(to bottom right, black 80%, var(--chat-input-border-color) 200%);
 backdrop-filter:blur(10px);
@@ -32473,3 +32546,5 @@ backdrop-filter:blur(10px);
 .stylofact-source-list li { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto auto; }
 .stylofact-source-list li > div { min-width: 0; }
 .stylofact-piece-controls { background: transparent; }
+
+

@@ -6,7 +6,8 @@ const { EventEmitter } = require('events');
 const Database = require('better-sqlite3');
 const v = require('./local-data/validation');
 const { ISLAND_MAX_PROJECTS, ISLAND_MAX_FILES_PER_PROJECT, ISLAND_MAX_CHANGES, ISLAND_MAX_DESKS, ISLAND_MAX_TEMPLATES } = require('./local-data/limits');
-const { BUILT_IN_MODELS, RETIRED_BUILT_IN_MODEL_NAMES } = require('./built-in-models');
+const { BUILT_IN_MODELS, CATALOG_PROFILE_PREFIXES, adapterFor } = require('./built-in-models');
+const KEYED_PROVIDERS = ['openai', 'claude', 'gemini']; // Ollama needs an address, not a key
 const { validateThemeLibrary } = require('./theme-library-validation');
 const themeContract = require('../src/theme/themeContract.json');
 
@@ -44,6 +45,8 @@ const SETTING_KEYS = new Set([
   'briizy_quick_chat_session',
   'stylofact_split',
   'widgetbar',
+  'ollama_host',
+  'model_quirks',
 ]);
 const SHELL_MODES = ['grid', 'windowed', 'hybrid'];
 const AMBIENT_WINDOW_FIELDS = ['id', 'app', 'title', 'x', 'y', 'width', 'height', 'z', 'minimized', 'closed', 'filled', 'prevBounds'];
@@ -345,6 +348,11 @@ class LocalDataService extends EventEmitter {
     if (!SETTING_KEYS.has(key)) v.fail('INVALID_INPUT', 'Unsupported setting key');
     if (key === 'ui_theme') return v.identifier(value, key);
     if (key === 'shell_mode') return v.oneOf(value, key, SHELL_MODES);
+    if (key === 'ollama_host') return v.string(value, key, { required: true, max: 200 });
+    if (key === 'model_quirks') {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) v.fail('INVALID_INPUT', 'model_quirks must be an object');
+      return value;
+    }
     if (key === 'ambient_workspace') {
       if (value === null) return null;
       v.object(value, key, ['version', 'windows']);
@@ -537,60 +545,80 @@ class LocalDataService extends EventEmitter {
     }, { settingKeys: [key] });
   }
 
+  // Seeds the connectors that no provider list can report (today: the Codex subscription).
   ensureDefaultModelProfiles() {
     this._assertReady();
-    const existing = new Map(this.db.prepare(`
-      SELECT name, provider, model, settings_json, deleted_at FROM model_profiles
-    `).all().map((row) => [row.name, row]));
+    const existing = new Map(this.db.prepare('SELECT name, provider, model, settings_json, deleted_at FROM model_profiles').all().map((row) => [row.name, row]));
+    const settingsFor = (profile) => JSON.stringify({
+      displayName: profile.displayName, adapter: adapterFor(profile.provider), maxTokens: profile.maxTokens,
+      supportsVision: profile.supportsVision, supportsThinking: profile.supportsThinking, thinking: profile.thinking || null, source: 'built-in',
+    });
     const needsUpdate = BUILT_IN_MODELS.some((profile) => {
       const row = existing.get(profile.name);
-      const settings = JSON.stringify({
-        displayName: profile.displayName,
-        adapter: profile.provider === 'codex' ? 'openai_codex:AppServer'
-          : profile.provider === 'claude' ? 'langchain_anthropic:ChatAnthropic'
-          : profile.provider === 'openai' ? 'langchain_openai:ChatOpenAI'
-            : 'langchain_google_genai:ChatGoogleGenerativeAI',
-        maxTokens: profile.maxTokens,
-        supportsVision: profile.supportsVision,
-        supportsThinking: profile.supportsThinking,
-        thinking: profile.thinking || null,
-      });
-      return !row || row.deleted_at != null || row.provider !== profile.provider
-        || row.model !== profile.model || row.settings_json !== settings;
-    }) || RETIRED_BUILT_IN_MODEL_NAMES.some((name) => existing.get(name)?.deleted_at == null);
+      return !row || row.deleted_at != null || row.provider !== profile.provider || row.model !== profile.model || row.settings_json !== settingsFor(profile);
+    });
     if (!needsUpdate) return this.listModelProfiles();
-    const result = this._write('settings', (timestamp) => {
-      BUILT_IN_MODELS.forEach((profile, index) => {
+    return this._write('settings', (timestamp) => {
+      BUILT_IN_MODELS.forEach((profile) => {
         this.db.prepare(`
-          INSERT INTO model_profiles (
-            id, name, provider, model, settings_json, is_default, created_at, updated_at, revision
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
-          ON CONFLICT(name) DO UPDATE SET provider = excluded.provider, model = excluded.model,
-            settings_json = excluded.settings_json, is_default = excluded.is_default,
+          INSERT INTO model_profiles (id, name, provider, model, settings_json, is_default, created_at, updated_at, revision)
+          VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1)
+          ON CONFLICT(name) DO UPDATE SET provider = excluded.provider, model = excluded.model, settings_json = excluded.settings_json,
             updated_at = excluded.updated_at, revision = model_profiles.revision + 1, deleted_at = NULL
-        `).run(`builtin:${profile.name}`, profile.name, profile.provider, profile.model, JSON.stringify({
-          displayName: profile.displayName,
-          adapter: profile.provider === 'codex' ? 'openai_codex:AppServer'
-            : profile.provider === 'claude' ? 'langchain_anthropic:ChatAnthropic'
-            : profile.provider === 'openai' ? 'langchain_openai:ChatOpenAI'
-              : 'langchain_google_genai:ChatGoogleGenerativeAI',
-          maxTokens: profile.maxTokens,
-          supportsVision: profile.supportsVision,
-          supportsThinking: profile.supportsThinking,
-          thinking: profile.thinking || null,
-        }), index === 0 ? 1 : 0, timestamp, timestamp);
+        `).run(`builtin:${profile.name}`, profile.name, profile.provider, profile.model, settingsFor(profile), timestamp, timestamp);
       });
-      const retiredPlaceholders = RETIRED_BUILT_IN_MODEL_NAMES.map(() => '?').join(', ');
-      this.db.prepare(`UPDATE model_profiles SET deleted_at = ?, updated_at = ?, revision = revision + 1
-        WHERE name IN (${retiredPlaceholders}) AND deleted_at IS NULL`)
-        .run(timestamp, timestamp, ...RETIRED_BUILT_IN_MODEL_NAMES);
       return { rows: this.listModelProfiles() };
     });
-    this.logger?.info?.('agent.models', 'The built-in AI model catalog was updated in the local database.', {
-      availableModels: BUILT_IN_MODELS.map((profile) => profile.name),
-      retiredModels: RETIRED_BUILT_IN_MODEL_NAMES,
+  }
+
+  // Writes the merged provider-list + catalog entries into model_profiles. Rows briizOS created
+  // earlier that no provider lists any more are retired (soft-deleted); user-made rows are untouched.
+  syncCatalogModelProfiles(entries) {
+    this._assertReady();
+    const rows = this.db.prepare('SELECT id, name, provider, model, settings_json, is_default, deleted_at FROM model_profiles').all();
+    const byName = new Map(rows.map((row) => [row.name, row]));
+    const wanted = new Set(entries.map((entry) => entry.name));
+    const added = [];
+    const removed = [];
+    let updated = 0;
+    const hasDefault = rows.some((row) => row.is_default === 1 && row.deleted_at == null && (wanted.has(row.name) || row.provider === 'codex'));
+    const firstUsable = entries.find((entry) => !entry.retired && entry.provider !== 'ollama') || entries[0] || null;
+    const settingsFor = (entry) => JSON.stringify({
+      displayName: entry.displayName, adapter: adapterFor(entry.provider),
+      maxTokens: entry.maxOutputTokens, maxInputTokens: entry.maxInputTokens,
+      supportsVision: entry.supportsVision, supportsThinking: entry.supportsReasoning, supportsTools: entry.supportsTools,
+      supportsXhighEffort: entry.supportsXhighEffort, supportsMaxEffort: entry.supportsMaxEffort,
+      endpoints: entry.endpoints, costs: entry.costs, deprecationDate: entry.deprecationDate, successor: entry.successor,
+      retired: entry.retired, isNew: entry.isNew, source: entry.source, detailsKnown: entry.detailsKnown,
+      family: entry.family, parameterSize: entry.parameterSize, thinking: null,
     });
-    return result;
+    const result = this._write('settings', (timestamp) => {
+      const upsert = this.db.prepare(`
+        INSERT INTO model_profiles (id, name, provider, model, settings_json, is_default, created_at, updated_at, revision)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+        ON CONFLICT(name) DO UPDATE SET provider = excluded.provider, model = excluded.model, settings_json = excluded.settings_json,
+          is_default = MAX(model_profiles.is_default, excluded.is_default), updated_at = excluded.updated_at,
+          revision = model_profiles.revision + 1, deleted_at = NULL
+      `);
+      for (const entry of entries) {
+        const row = byName.get(entry.name);
+        const settings = settingsFor(entry);
+        const makeDefault = !hasDefault && firstUsable && entry.name === firstUsable.name ? 1 : 0;
+        if (row && row.deleted_at == null && row.provider === entry.provider && row.model === entry.model && row.settings_json === settings && !makeDefault) continue;
+        if (!row || row.deleted_at != null) added.push(entry.name); else updated += 1;
+        upsert.run(row?.id || `catalog:${entry.provider}:${entry.name}`, entry.name, entry.provider, entry.model, settings, makeDefault, timestamp, timestamp);
+      }
+      const retire = this.db.prepare('UPDATE model_profiles SET deleted_at = ?, updated_at = ?, revision = revision + 1 WHERE name = ? AND deleted_at IS NULL');
+      for (const row of rows) {
+        if (row.deleted_at != null || wanted.has(row.name) || row.provider === 'codex') continue;
+        if (!CATALOG_PROFILE_PREFIXES.some((prefix) => row.id.startsWith(prefix))) continue;
+        retire.run(timestamp, timestamp, row.name);
+        removed.push(row.name);
+      }
+      return { rows: this.listModelProfiles() };
+    });
+    const retired = entries.filter((entry) => entry.retired).map((entry) => entry.name);
+    return { added, removed, updated, retired, rows: result.rows };
   }
 
   listModelProfiles() {
@@ -619,29 +647,29 @@ class LocalDataService extends EventEmitter {
   }
 
   setProviderApiKey(provider, plaintext) {
-    provider = v.oneOf(provider, 'provider', ['openai', 'claude', 'gemini']);
+    provider = v.oneOf(provider, 'provider', KEYED_PROVIDERS);
     return this.setSecret(`provider.${provider}`, plaintext);
   }
 
   getProviderApiKey(provider) {
-    provider = v.oneOf(provider, 'provider', ['openai', 'claude', 'gemini']);
+    provider = v.oneOf(provider, 'provider', KEYED_PROVIDERS);
     return this.getSecret(`provider.${provider}`);
   }
 
   deleteProviderApiKey(provider) {
-    provider = v.oneOf(provider, 'provider', ['openai', 'claude', 'gemini']);
+    provider = v.oneOf(provider, 'provider', KEYED_PROVIDERS);
     return this.deleteSecret(`provider.${provider}`);
   }
 
   getProviderKeyInfo(provider) {
-    provider = v.oneOf(provider, 'provider', ['openai', 'claude', 'gemini']);
+    provider = v.oneOf(provider, 'provider', KEYED_PROVIDERS);
     return this.getSecretInfo(`provider.${provider}`);
   }
 
   getProviderKeyStatus() {
     this._assertReady();
     const status = {};
-    ['openai', 'claude', 'gemini'].forEach((provider) => {
+    KEYED_PROVIDERS.forEach((provider) => {
       status[provider] = !!this.db.prepare('SELECT 1 FROM secrets WHERE key = ?').get(`provider.${provider}`);
     });
     return { ...status, anthropic: status.claude, google: status.gemini };

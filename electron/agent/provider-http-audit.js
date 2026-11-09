@@ -5,14 +5,20 @@
  * stored directly on a model instance would mix unrelated conversations.
  * AsyncLocalStorage keeps the transport capture attached to the turn whose
  * async iterator is currently advancing.
+ *
+ * Every provider SDK is given auditedProviderFetch. Requests addressed to the
+ * gateway placeholder host are handed to the in-process gateway; anything else
+ * goes to the network directly.
  */
 
 const crypto = require('crypto');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { sanitizeForAudit } = require('./audit');
+const { dispatch, isGatewayUrl } = require('./gateway');
 
 const providerHttpAudit = new AsyncLocalStorage();
 const nativeFetch = globalThis.fetch;
+const MODEL_REQUEST_PATH = /\/(chat\/completions|responses|messages)$/;
 
 function stopWithoutRetry(message, code) {
   const error = new Error(message);
@@ -22,16 +28,14 @@ function stopWithoutRetry(message, code) {
   return error;
 }
 
-function withProviderInvocationAudit(invocationRef, task) {
+// The audit run (chat turn or standalone call) that is still open; null once its turn has ended.
+function activeProviderHttpAudit() {
   const context = providerHttpAudit.getStore();
-  if (!context) return task();
-  return providerHttpAudit.run(
-    {
-      ...context,
-      invocationRef,
-    },
-    task,
-  );
+  return context && context.lifecycle?.open !== false ? context : null;
+}
+
+function runInProviderHttpAudit(context, task) {
+  return providerHttpAudit.run(context, task);
 }
 
 function selectedResponseHeaders(value) {
@@ -41,6 +45,7 @@ function selectedResponseHeaders(value) {
     const result = {};
     for (const key of [
       'x-request-id',
+      'request-id',
       'openai-processing-ms',
       'x-ratelimit-limit-requests',
       'x-ratelimit-remaining-requests',
@@ -48,6 +53,8 @@ function selectedResponseHeaders(value) {
       'x-ratelimit-limit-tokens',
       'x-ratelimit-remaining-tokens',
       'x-ratelimit-reset-tokens',
+      'anthropic-ratelimit-requests-remaining',
+      'anthropic-ratelimit-tokens-remaining',
     ]) {
       const headerValue = headers.get(key);
       if (headerValue != null) result[key] = headerValue;
@@ -170,11 +177,14 @@ async function describeBody(body) {
   };
 }
 
-async function captureRequest(input, init = {}) {
+async function captureRequest(input, init = {}, viaGateway) {
   const endpoint = endpointDetails(input, init);
   return {
     wire_request_id: crypto.randomUUID(),
-    capture_boundary: 'custom fetch immediately before network dispatch',
+    capture_boundary: viaGateway
+      ? 'custom fetch immediately before the in-process AI gateway'
+      : 'custom fetch immediately before network dispatch',
+    via_gateway: viaGateway,
     endpoint_origin: endpoint.origin,
     endpoint_path: endpoint.path,
     method: endpoint.method,
@@ -182,63 +192,66 @@ async function captureRequest(input, init = {}) {
   };
 }
 
-function captureResponse(response, wireRequestId) {
+function captureResponse(response, wireRequestId, gateway) {
   return {
     wire_request_id: wireRequestId,
-    capture_boundary: 'custom fetch immediately after response headers arrived',
+    capture_boundary: gateway
+      ? 'custom fetch immediately after the in-process AI gateway returned response headers'
+      : 'custom fetch immediately after response headers arrived',
     status: response?.status ?? null,
     status_text: response?.statusText || null,
     ok: response?.ok ?? null,
     redirected: response?.redirected ?? null,
     response_type: response?.type || null,
     selected_headers: selectedResponseHeaders(response?.headers),
+    gateway: gateway || null, // which provider was reached, how many retries, every outbound attempt
     body_note: 'The streamed response body is retained by LangChain model stream/completion audit events instead of being consumed at the fetch boundary.',
   };
 }
 
-async function auditedProviderFetch(input, init) {
-  const endpoint = endpointDetails(input, init);
-  const isModelRequest = endpoint.method === 'POST'
-    && (endpoint.path.endsWith('/chat/completions') || endpoint.path.endsWith('/responses'));
-  if (!isModelRequest) {
-    if (typeof nativeFetch !== 'function') {
-      throw new Error('The runtime has no fetch implementation for the AI provider request.');
-    }
-    return nativeFetch.call(undefined, input, init);
-  }
-
-  const context = providerHttpAudit.getStore();
+async function send(input, init, viaGateway) {
+  if (viaGateway) return dispatch(input, init);
   if (typeof nativeFetch !== 'function') {
     throw new Error('The runtime has no fetch implementation for the AI provider request.');
   }
+  return { response: await nativeFetch.call(undefined, input, init), gateway: null };
+}
+
+async function auditedProviderFetch(input, init) {
+  const endpoint = endpointDetails(input, init);
+  const viaGateway = isGatewayUrl(input);
+  const isModelRequest = endpoint.method === 'POST' && MODEL_REQUEST_PATH.test(endpoint.path);
+  if (!isModelRequest) return (await send(input, init, viaGateway)).response;
+
+  const context = activeProviderHttpAudit();
   if (!context) {
     throw stopWithoutRetry(
-      'The OpenAI request had no turn-scoped audit context, so briizOS stopped it before network dispatch.',
+      'The AI request had no turn-scoped audit context, so briizOS stopped it before it was sent.',
       'AI_AUDIT_CONTEXT_MISSING',
     );
   }
-  if (typeof init?.body !== 'string') {
+  if (typeof init?.body !== 'string' && !ArrayBuffer.isView(init?.body)) {
     throw stopWithoutRetry(
-      'The OpenAI SDK did not expose a serialized JSON request body, so briizOS stopped the request instead of sending it without a complete audit record.',
+      'The provider SDK did not expose a serialized request body, so briizOS stopped the request instead of sending it without a complete audit record.',
       'AI_AUDIT_REQUEST_BODY_UNAVAILABLE',
     );
   }
   const langchainInvocationId = context.invocationRef?.runId || null;
   if (!langchainInvocationId) {
     throw stopWithoutRetry(
-      'The OpenAI request could not be correlated to its LangChain model invocation, so briizOS stopped it before network dispatch.',
+      'The AI request could not be correlated to its LangChain model invocation, so briizOS stopped it before it was sent.',
       'AI_AUDIT_INVOCATION_MISSING',
     );
   }
 
   const request = {
-    ...await captureRequest(input, init),
+    ...await captureRequest(input, init, viaGateway),
     langchain_invocation_id: langchainInvocationId,
   };
   const requestContext = await context.onRequest?.(request);
-  let response;
+  let sent;
   try {
-    response = await nativeFetch.call(undefined, input, init);
+    sent = await send(input, init, viaGateway);
   } catch (error) {
     try {
       await context.onNetworkError?.(request, error, requestContext);
@@ -249,12 +262,12 @@ async function auditedProviderFetch(input, init) {
     throw error;
   }
   try {
-    await context.onResponse?.(captureResponse(response, request.wire_request_id), requestContext);
+    await context.onResponse?.(captureResponse(sent.response, request.wire_request_id, sent.gateway), requestContext);
   } catch {
     // Never turn a post-dispatch bookkeeping failure into a provider retry.
     // The required model_response/model_error write later fails the turn closed.
   }
-  return response;
+  return sent.response;
 }
 
 /**
@@ -282,7 +295,8 @@ async function* withProviderHttpAudit(context, iterableFactory) {
 }
 
 module.exports = {
+  activeProviderHttpAudit,
   auditedProviderFetch,
-  withProviderInvocationAudit,
+  runInProviderHttpAudit,
   withProviderHttpAudit,
 };

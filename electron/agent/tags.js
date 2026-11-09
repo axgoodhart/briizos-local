@@ -519,7 +519,7 @@ async function generateThreadTags(state, {
     max_new: String(maxNew),
   });
 
-  const model = createChatModel({ name: tagsConfig.model_name || modelName || getRoutingModel('background'), thinkingEnabled: false });
+  const model = createChatModel({ name: tagsConfig.model_name || modelName || getRoutingModel('background'), thinkingEnabled: false, purpose: 'Background helpers · conversation tags' });
   const response = await model.invoke(prompt);
   const proposed = parseTagsResponse(messageContent(response));
   const { kept, dropped } = postProcessTags(proposed, { tags, tagState });

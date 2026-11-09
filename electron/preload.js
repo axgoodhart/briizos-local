@@ -414,6 +414,17 @@ contextBridge.exposeInMainWorld('api', {
   setProviderApiKey: (provider, apiKey) => ipcRenderer.invoke('models-set-api-key', provider, apiKey),
   deleteProviderApiKey: (provider) => ipcRenderer.invoke('models-delete-api-key', provider),
   getProviderKeyDetails: () => ipcRenderer.invoke('models-provider-key-details'),
+  // Self-updating model list: provider lists + capability catalog.
+  modelCatalog: {
+    state: () => ipcRenderer.invoke('models-catalog-state'),
+    refresh: () => ipcRenderer.invoke('models-catalog-refresh'),
+    setOllamaHost: (host) => ipcRenderer.invoke('models-ollama-host-set', host),
+  },
+  onModelCatalogChanged: (callback) => {
+    const handler = (_event, summary) => callback(summary);
+    ipcRenderer.on('model-catalog-changed', handler);
+    return () => ipcRenderer.removeListener('model-catalog-changed', handler);
+  },
   getCodexAuthStatus: () => ipcRenderer.invoke('codex-auth-status'),
   connectCodex: () => ipcRenderer.invoke('codex-auth-login'),
   disconnectCodex: () => ipcRenderer.invoke('codex-auth-logout'),
@@ -571,10 +582,6 @@ contextBridge.exposeInMainWorld('api', {
   islandPreviewSaveCapture: (input) => ipcRenderer.invoke('island-preview-save-capture', input),
   islandPreviewSuggest: (input) => ipcRenderer.invoke('island-preview-suggest', input),
   islandOpenExternal: (url) => ipcRenderer.invoke('island-open-external', url),
-  appertureProjectSummary: (rootPath) => ipcRenderer.invoke('apperture-project-summary', rootPath),
-  appertureAppendCommand: (rootPath, entry) => ipcRenderer.invoke('apperture-append-command', rootPath, entry),
-  appertureWriteLink: (rootPath, keys) => ipcRenderer.invoke('apperture-write-link', rootPath, keys),
-  appertureLaunch: (rootPath) => ipcRenderer.invoke('apperture-launch', rootPath),
   onTerminalData: (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('terminal-data', handler);

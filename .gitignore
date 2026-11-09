@@ -28,3 +28,8 @@ electron/bin/
 .apperture/
 
 .kimi/
+
+# Portkey gateway bundle — rebuilt by `npm run gateway:build` (postinstall)
+electron/vendor/portkey-gateway.mjs
+electron/vendor/portkey-gateway.build.json
+vendor/portkey-gateway/node_modules/

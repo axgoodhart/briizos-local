@@ -89,7 +89,7 @@ function parseJson(text) {
 }
 
 async function askModel(system, user, purpose) {
-  const model = createChatModel({ name: getRoutingModel('background'), thinkingEnabled: false });
+  const model = createChatModel({ name: getRoutingModel('background'), thinkingEnabled: false, purpose: `Background helpers · ${purpose}` });
   let timer = null;
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error(`The AI model did not answer within ${AI_TIMEOUT_MS / 1000} seconds (${purpose})`)), AI_TIMEOUT_MS);
@@ -197,6 +197,22 @@ async function suggestProjectTags(input = {}) {
   if (!need) return { tags: [], filesRead: [], skipped: [], linesRead: 0, model: modelLabel(), durationMs: 0 };
 
   const files = Array.isArray(input.files) ? input.files.slice(0, 400) : [];
+  if (input.rootPath) {
+    try {
+      const entries = await fs.readdir(input.rootPath, { withFileTypes: true });
+      const known = new Set(files.map((file) => file.path));
+      for (const entry of entries) {
+        if (!entry.isFile() || entry.name.startsWith('.')) continue;
+        const filePath = path.join(input.rootPath, entry.name);
+        const ext = path.extname(entry.name).slice(1).toLowerCase();
+        if (!known.has(filePath) && READABLE_EXTS.has(ext)) files.push({ name: entry.name, path: filePath, ext });
+      }
+    } catch (error) {
+      logger.warn('island.autotag', `Could not read the project folder for “${input.name || 'Untitled Project'}”; tagging will use its other available details.`, {
+        folder: input.rootPath, problem: error.message,
+      });
+    }
+  }
   const { excerpts, skipped, linesRead } = await readProjectExcerpts(files);
 
   const fileList = files.slice(0, 80).map((file) => `- ${file.name} (${file.typeGroup || 'file'}${file.path ? `, in ${homeRelative(path.dirname(file.path))}` : ''})`).join('\n');

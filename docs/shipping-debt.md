@@ -80,6 +80,21 @@ naming) are built to shipped standards immediately and never appear here.
   `pty.node` and `spawn-helper` in code signing and notarization (#5).
 - **Watch out:** the shells inherit the full Electron environment (#3).
 
+### 8. Model capability catalog is fetched from the LiteLLM main branch
+- **Where:** `electron/model-catalog.js`, `CATALOG_URL`
+- **Today:** downloads `model_prices_and_context_window.json` from GitHub raw at most once a day and
+  keeps the copy under the app data folder (`model-catalog/litellm-models.json`). With no network and no
+  saved copy, model names still load from the providers but limits, prices and retirement dates show as unknown.
+- **Ship-grade fix:** pin the URL to a tagged LiteLLM release (or a briizOS-hosted mirror), and ship a
+  snapshot of the file as a bundled resource so a fresh install has details before its first download.
+
+### 9. Portkey gateway bundle is built at `npm install`
+- **Where:** `scripts/build-portkey-gateway.sh`, output `electron/vendor/portkey-gateway.mjs` (ignored by git)
+- **Today:** postinstall bundles `vendor/portkey-gateway` with esbuild; a missing bundle is reported in the
+  Log Panel when the first AI request is made.
+- **Ship-grade fix:** run `npm run gateway:build` in the packaging step before electron-builder so the
+  bundle is inside the app, and fail the build if it is absent.
+
 ## Resolved
 
 _(none yet)_

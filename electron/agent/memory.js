@@ -243,7 +243,7 @@ async function updateMemoryFromConversation({ messages, threadId, agentName = nu
   const prompt = MEMORY_UPDATE_PROMPT
     .replace('{current_memory}', JSON.stringify(currentMemory, null, 2))
     .replace('{conversation}', formatConversationForUpdate(filtered));
-  const model = createChatModel({ name: modelName || config?.memory?.model_name || getRoutingModel('background'), thinkingEnabled: false });
+  const model = createChatModel({ name: modelName || config?.memory?.model_name || getRoutingModel('background'), thinkingEnabled: false, purpose: 'Background helpers · memory update' });
   const response = await model.invoke(prompt);
   const updateData = parseJsonResponse(response.content);
   const updated = applyMemoryUpdates(currentMemory, updateData, threadId, config);
@@ -346,7 +346,7 @@ async function summarizeMessages(messages, { threadId, modelName = null } = {}) 
 
   const text = messages.map((msg) => `${messageRole(msg)}: ${messageContent(msg).slice(0, 2000)}`).join('\n\n');
   const prompt = config.summary_prompt || `Summarize this conversation history for an assistant that will continue the same task. Preserve user goals, decisions, constraints, file paths, tool results, open questions, and unresolved work. Be concise but specific.\n\n<conversation>\n${text}\n</conversation>`;
-  const model = createChatModel({ name: config.model_name || modelName || getRoutingModel('background'), thinkingEnabled: false });
+  const model = createChatModel({ name: config.model_name || modelName || getRoutingModel('background'), thinkingEnabled: false, purpose: 'Background helpers · conversation summary' });
   const response = await model.invoke(prompt);
   const summary = String(response.content || '').trim();
 

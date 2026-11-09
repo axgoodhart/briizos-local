@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "dev:debug": "concurrently \"vite\" \"wait-on http://localhost:5173 && LOG_LEVEL=debug electron .\"",
-    "postinstall": "electron-rebuild -f -w better-sqlite3 && chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper && npm run helper:build",
+    "postinstall": "electron-rebuild -f -w better-sqlite3 && chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper && npm run helper:build && npm run gateway:build",
     "helper:build": "bash scripts/build-briizy-helper.sh",
     "helper:rebuild": "FORCE=1 bash scripts/build-briizy-helper.sh",
     "build": "vite build",
@@ -17,12 +17,14 @@
     "electron": "electron .",
     "db:studio": "prisma studio --url \"file:$HOME/Library/Application Support/briizos/briizos.db\"",
     "tools:catalog": "node scripts/generate-tool-catalog.mjs",
-    "tools:catalog:check": "node scripts/generate-tool-catalog.mjs --check"
+    "tools:catalog:check": "node scripts/generate-tool-catalog.mjs --check",
+    "gateway:build": "bash scripts/build-portkey-gateway.sh",
+    "gateway:rebuild": "FORCE=1 bash scripts/build-portkey-gateway.sh",
+    "catalog:check": "node scripts/model-catalog-check.mjs"
   },
   "dependencies": {
     "@langchain/anthropic": "^1.3.29",
     "@langchain/core": "^1.1.46",
-    "@langchain/google-genai": "^2.1.30",
     "@langchain/langgraph": "^1.3.0",
     "@langchain/openai": "^1.4.5",
     "@react-three/drei": "^9.122.0",
@@ -70,6 +72,7 @@
     "@electron/rebuild": "^4.0.6",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.0",
+    "esbuild": "0.25.12",
     "jsdom": "^29.1.1",
     "prisma": "^7.8.0",
     "vite": "^6.0.5",

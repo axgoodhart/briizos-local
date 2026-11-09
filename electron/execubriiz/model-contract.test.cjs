@@ -1,6 +1,5 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { ChatGoogleGenerativeAI } = require('@langchain/google-genai');
 const { ChatAnthropic } = require('@langchain/anthropic');
 const { ChatOpenAI } = require('@langchain/openai');
 const { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } = require('@langchain/core/messages');
@@ -46,23 +45,20 @@ test('installed Claude adapter emits strict input_schema with compatible auto ch
   params.tools.forEach((tool) => { assert.equal(tool.strict, true); strictObjects(tool.input_schema); });
 });
 
-test('Gemini request carries declarations, nullable types, tool results and thought signature', () => {
-  const model = new ChatGoogleGenerativeAI({ model: 'gemini-3.5-flash', apiKey: 'offline-test' });
-  const bound = bindJournalModel(model, journalContract('gemini'));
-  const request = model._buildGenerateContentRequest([
-    new HumanMessage('Read the entry.'),
-    new AIMessage({ content: '', tool_calls: [{ name: 'read_entry', id: 'read-1', args: { id: 'entry', start: null, length: null } }], additional_kwargs: { __gemini_function_call_thought_signatures__: { 'read-1': 'signature-from-provider' } } }),
-    new ToolMessage({ name: 'read_entry', tool_call_id: 'read-1', content: JSON.stringify({ text: 'A complete entry.', eof: true, nextStart: null }) }),
-  ], bound.config);
-  assert.equal(request.toolConfig.functionCallingConfig.mode, 'ANY');
-  assert.equal(request.toolConfig.functionCallingConfig.allowedFunctionNames.length, 4);
-  const schema = request.tools[0].functionDeclarations[0].parameters;
-  assert.equal(schema.properties.summary.nullable, true);
-  assert.equal(schema.properties.summary.type, 'string');
-  assert.equal(JSON.stringify(schema).includes('additionalProperties'), false);
-  const parts = request.contents.flatMap((content) => content.parts);
-  assert.equal(parts.find((part) => part.functionCall).thoughtSignature, 'signature-from-provider');
-  assert.equal(parts.find((part) => part.functionResponse).functionResponse.name, 'read_entry');
+test('Gemini and Ollama contracts are OpenAI-shaped for the gateway with a required tool choice', () => {
+  for (const provider of ['gemini', 'ollama']) {
+    const model = new ChatOpenAI({ model: provider === 'gemini' ? 'gemini-3.5-flash' : 'llama3', apiKey: 'offline-test' });
+    const bound = bindJournalModel(model, journalContract(provider));
+    const params = bound.invocationParams({});
+    assert.equal(params.tool_choice, 'required');
+    assert.equal(params.parallel_tool_calls, false);
+    assert.equal(params.tools.length, 4);
+    for (const tool of params.tools) {
+      assert.equal(tool.type, 'function');
+      assert.equal(tool.function.strict, undefined);
+      assert.equal(tool.function.parameters.properties.summary.anyOf.some((branch) => branch.type === 'null'), true);
+    }
+  }
 });
 
 test('local validation rejects empty objects, unknown fields, bad reads, and incomplete edits', () => {
