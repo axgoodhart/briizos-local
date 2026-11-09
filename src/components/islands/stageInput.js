@@ -15,6 +15,7 @@ export function useStageInput(stageRef) {
     const stage = stageRef.current;
     if (!stage) return undefined;
     const onWheel = (event) => {
+      if (stage.dataset.closing === 'true' || stage.dataset.gesture === 'true') { event.preventDefault(); return; }
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
         zoomAt(event.clientX, event.clientY, Math.exp(-event.deltaY * WHEEL_ZOOM * (event.ctrlKey ? 4 : 1)));

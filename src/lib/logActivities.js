@@ -60,6 +60,11 @@ function legacyActivityKey(log) {
     return `message:${log.id}`;
   }
   const timeBucket = Math.floor(logTime(log) / TEN_MINUTES);
+  if (String(log?.type || '').startsWith('island')) {
+    const data = log.data || {};
+    const subject = data.projectId || data.islandId || data.project || data.cardId || data.folder;
+    return ['legacy-island', log.sessionId || 'unknown-session', log.type, subject || log.id, timeBucket].join(':');
+  }
   const rootType = String(log?.type || log?.category || 'system').split(/[.-]/)[0];
   return [
     'legacy',
@@ -124,8 +129,9 @@ function activityTitle(logs, level) {
 function repeatedDetails(logs) {
   const counts = new Map();
   logs.forEach((log) => {
-    const key = `${log.type || 'event'}\u0000${log.message || ''}`;
-    const current = counts.get(key) || { type: log.type, message: log.message, count: 0 };
+    const data = log.data || {};
+    const key = JSON.stringify([log.type || 'event', log.message || '', data.projectId || data.islandId || data.project || data.cardId || data.folder, data.errorCode, data.problem, data.command]);
+    const current = counts.get(key) || { key, type: log.type, message: log.message, count: 0 };
     current.count += 1;
     counts.set(key, current);
   });

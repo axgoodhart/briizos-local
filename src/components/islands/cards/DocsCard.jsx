@@ -139,7 +139,7 @@ function OpenFile({ island, card, file, onBack }) {
   );
 }
 
-export default function DocsCard({ island, card, fileStatus }) {
+export default function DocsCard({ island, card, fileStatus, preview = false }) {
   const creating = useRef(false);
   const files = useMemo(() => {
     const ids = card.data.fileIds || [];
@@ -149,13 +149,13 @@ export default function DocsCard({ island, card, fileStatus }) {
 
   // Templates can ask for a starting document made inside briizOS.
   useEffect(() => {
-    if (!card.data.newDoc || files.length || creating.current) return;
+    if (preview || !card.data.newDoc || files.length || creating.current) return;
     creating.current = true;
     createOwnedDoc(island.id, card.id, card.data.newDoc, card.data.newDocBody || '');
-  }, [card.data.newDoc, files.length, island.id, card.id]);
+  }, [preview, card.data.newDoc, files.length, island.id, card.id]);
 
   const openFile = files.find((f) => f.id === card.data.openFileId) || (files.length === 1 ? files[0] : null);
-  if (openFile) {
+  if (openFile && !preview) {
     return <OpenFile island={island} card={card} file={openFile} onBack={() => updateCardData(island.id, card.id, { openFileId: null })} />;
   }
 
@@ -164,40 +164,43 @@ export default function DocsCard({ island, card, fileStatus }) {
     if (paths.length) importPaths(paths, { islandId: island.id, cardId: card.id });
   };
 
+  const shown = preview ? files.slice(0, Math.ceil(card.h / 34)) : files;
+  const File = preview ? 'span' : 'button';
   return (
     <div className="fo-docs">
       <ul className="fo-docs__list">
-        {files.map((file) => {
+        {shown.map((file) => {
           const missing = fileStatus?.[file.path] === 'missing';
           return (
             <li key={file.id} className="fo-docs__row" data-missing={missing ? 'true' : undefined}>
-              <button
-                type="button"
+              <File
+                type={preview ? undefined : 'button'}
                 className="fo-docs__file"
-                onClick={() => updateCardData(island.id, card.id, { openFileId: file.id })}
-                onDoubleClick={() => window.api.islandOpenPath(file.path)}
+                onClick={preview ? undefined : () => updateCardData(island.id, card.id, { openFileId: file.id })}
+                onDoubleClick={preview ? undefined : () => window.api.islandOpenPath(file.path)}
                 title={file.path}
               >
                 <span className="fo-docs__badge">{fileBadge(file)}</span>
                 <span className="fo-docs__fname">{file.name}</span>
                 <span className="fo-whisper">{missing ? 'missing' : relativeTime(file.modifiedAt)}</span>
-              </button>
-              {missing && <button type="button" className="fo-link" onClick={() => relocateFile(island.id, file.id)}>Find it</button>}
-              <button type="button" className="fo-docs__remove" onClick={() => removeFileFromCard(island.id, card.id, file.id)} title="Take off this card">
+              </File>
+              {!preview && missing && <button type="button" className="fo-link" onClick={() => relocateFile(island.id, file.id)}>Find it</button>}
+              {!preview && <button type="button" className="fo-docs__remove" onClick={() => removeFileFromCard(island.id, card.id, file.id)} title="Take off this card">
                 <span className="fo-glyph">{GLYPH.close}</span>
-              </button>
+              </button>}
             </li>
           );
         })}
       </ul>
-      <div className="fo-docs__actions">
+      {preview && !files.length && <p className="fo-preview__empty">{card.data.newDoc || 'No files attached'}</p>}
+      {!preview && <div className="fo-docs__actions">
         <button type="button" className="fo-icon-btn" onClick={() => createOwnedDoc(island.id, card.id, 'Untitled.md', '')} title="New document">
           <span className="fo-glyph">{GLYPH.compose}</span>
         </button>
         <button type="button" className="fo-icon-btn" onClick={attach} title="Bring in files">
           <span className="fo-glyph">{GLYPH.attach}</span>
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

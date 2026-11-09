@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import logger from '../../lib/logger';
-import { closeCanvas, importPaths, openFullView, openPanel, select, setCanvasViewport, setUi } from './store';
+import { closeCanvas, getState, importPaths, openFullView, openPanel, select, setCanvasViewport, setUi } from './store';
 import {
-  attachCamera, centerOn, detachCamera, frameRects, getCamera, getScale, onCamera, panBy, screenToWorld, zoomBy,
+  attachCamera, centerOn, detachCamera, frameRects, getCamera, getScale, onCamera, panBy, screenToWorld, zoomBy, stopCameraMotion,
 } from './camera';
 import { trackPointer } from './gestures';
 import { useStageInput } from './stageInput';
 import { CARD_MIN, GLYPH, cardType } from './catalog';
-import { snap } from './util';
+import { snap, uid } from './util';
+import { intersectRects, SNAPSHOT_VERSION } from './layout';
 import CardFrame from './CardFrame';
 import { placeFromTool } from './Island';
 
@@ -15,49 +16,81 @@ import { placeFromTool } from './Island';
 const FRAME_PAD = 120;                 // world units around the cards when the canvas opens
 const SNAPSHOT_MIN_PX = 24;
 
-// Pictures for the desk Preview: one window capture, cropped per card. Webview cards keep their own.
-async function takeSnapshots(stage, island) {
-  if (!window.api.islandSnapshotCards) return null;
-  const bounds = stage.getBoundingClientRect();
-  const cards = [];
-  stage.querySelectorAll('.fo-card[data-card-id]').forEach((el) => {
-    const card = island.cards.find((c) => c.id === el.dataset.cardId);
-    if (!card || card.kind === 'webview') return;
-    const r = (el.querySelector('.fo-card__body') || el).getBoundingClientRect(); // body only: the desk card draws its own header
-    const x = Math.max(r.left, bounds.left);
-    const y = Math.max(r.top, bounds.top);
-    const right = Math.min(r.right, bounds.right);
-    const bottom = Math.min(r.bottom, bounds.bottom);
-    if (right - x < SNAPSHOT_MIN_PX || bottom - y < SNAPSHOT_MIN_PX) return;
-    cards.push({ cardId: card.id, rect: { x, y, width: right - x, height: bottom - y } });
-  });
-  if (!cards.length) return {};
+// A window crop is only a card picture when the entire body is visible and unobscured.
+async function takeSnapshots(stage, island, activityId) {
+  if (!stage || !window.api.islandSnapshotCards) return null;
+  const root = stage.closest('.fo-root');
+  const detail = { islandId: island.id, activityId };
+  const skipped = [];
   try {
-    const viewport = { width: window.innerWidth, height: window.innerHeight }; // CSS px, so page zoom and Retina both map onto the capture
-    const result = await window.api.islandSnapshotCards({ islandId: island.id, cards, viewport });
+    stopCameraMotion();
+    if (root.dataset.snapshotting) return null;
+    root.dataset.snapshotting = activityId;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (!stage.isConnected) return null;
+    const bounds = stage.getBoundingClientRect();
+    const viewport = { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+    const visible = intersectRects(viewport, { x: bounds.left, y: bounds.top, w: bounds.width, h: bounds.height });
+    const frames = [...stage.querySelectorAll('.fo-card[data-card-id]')].map((el) => ({ el, rect: el.getBoundingClientRect() }));
+    const cards = [];
+    for (const { el } of frames) {
+      const card = island.cards.find((c) => c.id === el.dataset.cardId);
+      // Structured cards render their own read-only contents. Webviews capture themselves.
+      if (!card || card.kind !== 'terminal') continue;
+      const body = el.querySelector('.fo-card__body');
+      if (!body) continue;
+      const r = body.getBoundingClientRect();
+      const rect = { x: r.left, y: r.top, w: r.width, h: r.height };
+      const clipped = visible && intersectRects(rect, visible);
+      let reason = r.width < SNAPSHOT_MIN_PX || r.height < SNAPSHOT_MIN_PX ? 'too small' : '';
+      if (!reason && (!clipped || clipped.w < r.width - 0.5 || clipped.h < r.height - 0.5)) reason = 'partly outside the canvas';
+      if (!reason && frames.some((other) => other.el !== el && intersectRects(rect, { x: other.rect.left, y: other.rect.top, w: other.rect.width, h: other.rect.height }))) reason = 'overlaps another card';
+      // Hit testing also catches app panels and ancestor clipping outside the Canvas component.
+      for (let y = r.top + 1; !reason && y < r.bottom; y += 24) {
+        for (let x = r.left + 1; x < r.right; x += 24) {
+          const hit = document.elementFromPoint(x, y);
+          const corner = hit === stage || hit?.classList?.contains('fo-canvas__ground') || hit?.classList?.contains('fo-world');
+          if (!hit || (!body.contains(hit) && !corner)) { reason = 'covered by another surface'; break; }
+        }
+      }
+      if (reason) { skipped.push({ card: card.title, reason }); continue; }
+      cards.push({ cardId: card.id, cardWidth: card.w, cardHeight: card.h, rect: { x: r.left, y: r.top, width: r.width, height: r.height } });
+    }
+    if (skipped.length) logger.info('island.preview.capture', 'Kept the previous pictures for cards that were not fully visible.', { ...detail, skipped });
+    if (!cards.length) return {};
+    const result = await window.api.islandSnapshotCards({ islandId: island.id, activityId, version: SNAPSHOT_VERSION, cards, viewport: { width: window.innerWidth, height: window.innerHeight } });
     return result?.snapshots || {};
   } catch (error) {
-    logger.warn('island.preview', `Could not take the card pictures for “${island.name}”; the desk Preview keeps its last ones.`, { problem: error?.message });
+    logger.warn('island.preview.capture', `Could not take the card pictures for “${island.name}”; the desk Preview keeps its last ones.`, { ...detail, problem: error?.message });
     return null;
+  } finally {
+    if (root?.dataset.snapshotting === activityId) delete root.dataset.snapshotting;
   }
 }
 
-export default function CanvasView({ island, selectedCardId, tool, fileStatus, terminals, tasks }) {
+export default function CanvasView({ island, focusCardId, selectedCardId, tool, fileStatus, terminals, tasks }) {
   const stageRef = useRef(null);
   const worldRef = useRef(null);
   const [marquee, setMarquee] = useState(null);
   const [zoom, setZoom] = useState(100);
   const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
   const spaceDown = useStageInput(stageRef);
   const islandRef = useRef(island);
   islandRef.current = island;
 
   // Camera: the island's remembered canvas view, else every card framed.
   useLayoutEffect(() => {
-    attachCamera(stageRef.current, worldRef.current, island.canvasViewport);
-    if (!island.canvasViewport) {
+    closingRef.current = false;
+    setClosing(false);
+    const world = worldRef.current;
+    attachCamera(stageRef.current, world, island.canvasViewport);
+    const focused = island.cards.find((card) => card.id === focusCardId);
+    let initialFrame = 0;
+    if (focused) initialFrame = requestAnimationFrame(() => frameRects([focused], { pad: FRAME_PAD, maxScale: 1, animate: false }));
+    else if (!island.canvasViewport) {
       const rects = island.cards.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }));
-      requestAnimationFrame(() => frameRects(rects.length ? rects : [{ x: 0, y: 0, w: 1200, h: 700 }], { pad: FRAME_PAD, maxScale: 1, animate: false }));
+      initialFrame = requestAnimationFrame(() => frameRects(rects.length ? rects : [{ x: 0, y: 0, w: 1200, h: 700 }], { pad: FRAME_PAD, maxScale: 1, animate: false }));
     }
     setZoom(Math.round(getScale() * 100));
     let timer = null;
@@ -66,23 +99,23 @@ export default function CanvasView({ island, selectedCardId, tool, fileStatus, t
       clearTimeout(timer);
       timer = setTimeout(() => setCanvasViewport(island.id, getCamera()), 500);
     });
-    return () => { off(); clearTimeout(timer); detachCamera(worldRef.current); };
+    return () => { off(); clearTimeout(timer); cancelAnimationFrame(initialFrame); setCanvasViewport(island.id, getCamera()); detachCamera(world); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [island.id]);
 
-  const leave = async () => {
-    if (closing) return;
+  const leave = async (toFull = false) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
     setClosing(true);
-    const snapshots = await takeSnapshots(stageRef.current, islandRef.current);
-    closeCanvas({ snapshots });
+    const current = islandRef.current;
+    const activityId = uid('island-capture');
+    setCanvasViewport(current.id, getCamera());
+    const snapshots = await takeSnapshots(stageRef.current, current, activityId);
+    if (!stageRef.current?.isConnected || getState().ui.canvasIslandId !== current.id) return;
+    closeCanvas({ snapshots, islandId: current.id, activityId });
+    if (toFull === true) openFullView(current.id);
   };
-  const toFullScreen = async () => {
-    if (closing) return;
-    setClosing(true);
-    const snapshots = await takeSnapshots(stageRef.current, islandRef.current);
-    closeCanvas({ snapshots });
-    openFullView(islandRef.current.id);
-  };
+  const toFullScreen = () => leave(true);
 
   useEffect(() => {
     window.addEventListener('island-canvas-close', leave);
@@ -98,7 +131,7 @@ export default function CanvasView({ island, selectedCardId, tool, fileStatus, t
 
   // Empty canvas: drag with the pointer tool draws a new card, like the island's ground on the desk.
   const onPointerDown = (event) => {
-    if (!isGround(event.target)) return;
+    if (closingRef.current || !isGround(event.target)) return;
     if (spaceDown || event.button === 1 || tool === 'hand') { startPan(event); return; }
     if (event.button !== 0) return;
     setUi({ menu: null, naming: null }, false);
@@ -128,7 +161,7 @@ export default function CanvasView({ island, selectedCardId, tool, fileStatus, t
   };
 
   const onDoubleClick = (event) => {
-    if (!isGround(event.target)) return;
+    if (closingRef.current || !isGround(event.target)) return;
     const at = screenToWorld(event.clientX, event.clientY);
     setUi({ menu: { islandId: island.id, rect: { x: snap(at.x), y: snap(at.y), w: 0, h: 0 }, screen: { x: event.clientX, y: event.clientY } } });
   };
@@ -158,6 +191,8 @@ export default function CanvasView({ island, selectedCardId, tool, fileStatus, t
       style={{ '--accent': island.accent, '--accent-rgb': island.accentRgb }}
       data-panning={spaceDown || tool === 'hand' ? 'true' : undefined}
       data-closing={closing ? 'true' : undefined}
+      onPointerDownCapture={(event) => { if (closingRef.current) { event.preventDefault(); event.stopPropagation(); } }}
+      onKeyDownCapture={(event) => { if (closingRef.current) { event.preventDefault(); event.stopPropagation(); } }}
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
       onDragOver={onDragOver}

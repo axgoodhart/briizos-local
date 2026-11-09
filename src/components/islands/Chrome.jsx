@@ -230,7 +230,7 @@ export function DeskControls({ desk, rects, stack, minimap }) {
             type="button"
             className="fo-controls__pct"
             title="Fit the desk"
-            onClick={() => frameRects(rects)}
+            onClick={() => { setUi({ previewIslandId: null }); frameRects(rects); }}
           >{zoom}%</button>
           <button type="button" onClick={() => zoomBy(1.2)} title="Zoom in"><span className="fo-glyph">{GLYPH.plus}</span></button>
         </div>

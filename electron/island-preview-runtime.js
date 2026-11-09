@@ -6,6 +6,7 @@
  * are ever stopped here.
  */
 const path = require('path');
+const { randomUUID } = require('crypto');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const http = require('http');
@@ -663,15 +664,7 @@ async function beginOpening(opening) {
     return { url: session.url, mode: session.mode, reused: false };
   } catch (error) {
     if (session && !session.stopped) await stopSession(session, 'opening failed');
-    if (error?.code !== 'PREVIEW_CANCELED') {
-      logger.error('island.preview', 'An Island project could not open', {
-        project: opening.rootPath,
-        problem: error?.message || String(error),
-        errorCode: error?.code || 'PREVIEW_ERROR',
-        output: error?.output || session?.output?.slice(-12) || [],
-        nextStep: error?.nextStep || 'Press Retry, or use “Choose what this opens” on the card to correct the launch.',
-      });
-    }
+    if (!error.output && session?.output?.length) error.output = session.output.slice(-12);
     throw error;
   } finally {
     if (reserved) releaseReservation();
@@ -838,7 +831,21 @@ function stopAllPreviews() {
 }
 
 function registerIslandPreviewRuntime({ ipcMain }) {
-  ipcMain.handle('island-preview-acquire', (event, input) => acquirePreview(event.sender, input || {}));
+  ipcMain.handle('island-preview-acquire', (event, input = {}) => {
+    const activityId = String(input.activityId || `island-open-${randomUUID()}`).slice(0, 160);
+    return logger.withActivity({ activityId }, async () => {
+      try {
+        return await acquirePreview(event.sender, input);
+      } catch (error) {
+        if (error?.code !== 'PREVIEW_CANCELED') logger.error('island.preview', 'An Island project could not open', {
+          project: input.rootPath, islandId: input.islandId, cardId: input.cardId,
+          problem: error?.message || String(error), errorCode: error?.code || 'PREVIEW_ERROR', output: error?.output || [],
+          nextStep: error?.nextStep || 'Press Retry, or use “Choose what this opens” on the card to correct the launch.',
+        });
+        throw error;
+      }
+    });
+  });
   ipcMain.handle('island-preview-release', (event, input) => releasePreview(event.sender, input || {}));
   ipcMain.handle('island-preview-save-capture', (_event, input) => saveCapture(input || {}));
   ipcMain.handle('island-preview-suggest', (_event, input) => suggestPreview(input || {}));

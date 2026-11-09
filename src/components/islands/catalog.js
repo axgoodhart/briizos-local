@@ -35,7 +35,7 @@ export const ISLAND_RAIL = 84;         // node rail band
 export const ISLAND_PAD = 24;
 export const LOD_SUMMARY = 0.42;       // default zoom line: Simple below, Preview above (each desk can change it)
 
-// ==== ISLAND SHAPES (the size snapper; sizes taken from Alex's resized islands, 2026-10-19) ====
+// ==== ISLAND SHAPES (the size snapper; sizes taken from the resized islands, 2026-10-19) ====
 export const ISLAND_SHAPES = [
   { id: 'small', label: 'Small', w: 728, h: 720 },
   { id: 'medium', label: 'Medium', w: 1672, h: 712 },

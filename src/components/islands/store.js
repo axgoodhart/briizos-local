@@ -3,6 +3,7 @@
 // Spec: docs/island-desks/DECISIONS.md
 import { useSyncExternalStore, useCallback, useEffect } from 'react';
 import logger from '../../lib/logger';
+import { islandFrameSize, SNAPSHOT_VERSION } from './layout';
 import { onTerminalState } from '../../lib/terminalSessions';
 import {
   ACCENTS, CARD_TEMPLATES, CARD_TYPES, DEFAULT_SHIP_STEPS, DEFAULT_STAGES, GRID, ISLAND_HEAD, ISLAND_MIN,
@@ -61,6 +62,8 @@ const S = {
     fullIslandId: null,       // island shown full screen (the + button)
     canvasIslandId: null,     // island opened on its own canvas, cards live
     tagArrangement: null,     // temporary rows by tag: { positions, sizes, rows } or null
+    islandGesture: null,       // transient drag geometry; never serialized
+    previewIslandId: null,     // explicitly opened desk preview, until the next navigation
     tagFilter: [],            // tags picked on the tag strip; islands without all of them dim
   },
   fileStatus: {},             // path → 'ok' | 'missing'
@@ -192,7 +195,7 @@ function normalizeIsland(project = {}) {
   const migrated = !Array.isArray(project.cards);
   const cards = (migrated ? cardsFromFiles(files, project.coverFileId) : project.cards).map(normalizeCard);
   const size = Number(project.w) > 0 && Number(project.h) > 0
-    ? { w: snap(Math.max(ISLAND_MIN.w, Number(project.w))), h: snap(Math.max(ISLAND_MIN.h, Number(project.h))) }
+    ? islandFrameSize(project)
     : islandSizeFor(cards);
   const stages = Array.isArray(project.stages) && project.stages.length ? project.stages.map(String) : [...DEFAULT_STAGES];
   const lastFileTouch = files.reduce((max, f) => Math.max(max, Date.parse(f.modifiedAt) || 0), 0);
@@ -482,7 +485,7 @@ export function closePanel() {
 export function openFullView(islandId) {
   const island = getIsland(islandId);
   if (!island) return;
-  setUi({ fullIslandId: islandId, focusIslandId: islandId, selection: { islandId }, menu: null, naming: null, questions: null, stack: false });
+  setUi({ canvasIslandId: null, canvasCardId: null, fullIslandId: islandId, focusIslandId: islandId, selection: { islandId }, menu: null, naming: null, questions: null, stack: false });
   touchIsland(islandId, false);
   log('info', 'island.fullview', `Opened the full view of “${island.name}”: ${island.cards.length} card${island.cards.length === 1 ? '' : 's'}, ${island.files.length} file${island.files.length === 1 ? '' : 's'}, ${island.milestones.length} milestone${island.milestones.length === 1 ? '' : 's'} on its timeline.`);
 }
@@ -494,21 +497,22 @@ export function closeFullView() {
   if (island) log('info', 'island.fullview', `Closed the full view of “${island.name}” and went back to the desk.`);
 }
 
-export function openCanvas(islandId) {
+export function openCanvas(islandId, cardId = null) {
   const island = getIsland(islandId);
   if (!island) return;
-  setUi({ canvasIslandId: islandId, fullIslandId: null, focusIslandId: islandId, selection: { islandId }, menu: null, naming: null, questions: null, stack: false });
+  setUi({ canvasIslandId: islandId, canvasCardId: cardId, fullIslandId: null, focusIslandId: islandId, selection: { islandId, ...(cardId ? { cardId } : {}) }, menu: null, naming: null, questions: null, stack: false });
   touchIsland(islandId, false);
   log('info', 'island.canvas', `Opened “${island.name}” on its own canvas: ${island.cards.length} card${island.cards.length === 1 ? '' : 's'} live.`);
 }
 
 // Called by the Canvas view after it has taken its pictures.
-export function closeCanvas({ snapshots = null } = {}) {
-  const island = getIsland(S.ui.canvasIslandId);
+export function closeCanvas({ snapshots = null, islandId = S.ui.canvasIslandId, activityId = null } = {}) {
+  const island = getIsland(islandId);
+  if (S.ui.canvasIslandId !== islandId) return;
   if (!island) { setUi({ canvasIslandId: null }); return; }
   if (snapshots) storeSnapshots(island.id, snapshots);
-  setUi({ canvasIslandId: null, zoomTo: island.id });
-  log('info', 'island.canvas', `Closed the canvas of “${island.name}”${snapshots ? `; ${Object.keys(snapshots).length} card picture${Object.keys(snapshots).length === 1 ? '' : 's'} refreshed for the desk Preview` : ''}.`);
+  setUi({ canvasIslandId: null, canvasCardId: null, zoomTo: island.id });
+  log('info', 'island.canvas', `Closed the canvas of “${island.name}”${snapshots ? `; ${Object.keys(snapshots).length} card picture${Object.keys(snapshots).length === 1 ? '' : 's'} refreshed for the desk Preview` : ''}.`, { islandId: island.id, activityId });
 }
 
 export function storeSnapshots(islandId, snapshots) {
@@ -528,7 +532,8 @@ export function setCanvasViewport(islandId, viewport) {
 // The picture a card shows in the desk Preview: webviews keep their own capture, others the canvas snapshot.
 export function cardPicture(island, card) {
   if (card.kind === 'webview' && card.data.previewPath) return { path: card.data.previewPath, at: card.data.previewCapturedAt || '' };
-  return island.snapshots[card.id] || null;
+  const picture = island.snapshots[card.id];
+  return picture?.version === SNAPSHOT_VERSION && picture.cardWidth === card.w && picture.cardHeight === card.h ? picture : null;
 }
 
 /* ── Reads ─────────────────────────────────────────────────────────── */
@@ -618,6 +623,20 @@ export function deskPositions(desk, islands) {
     cursor += island.w + 160;
   });
   return positions;
+}
+
+// The desk, camera and map consume the same effective rectangles, including temporary layouts.
+export function deskRects(desk = activeDesk(), islands = deskIslands(desk)) {
+  const arrangement = S.ui.tagArrangement?.deskId === desk.id ? S.ui.tagArrangement : null;
+  const positions = deskPositions(desk, islands);
+  return islands.map((island) => {
+    const draft = S.ui.islandGesture?.islandId === island.id ? S.ui.islandGesture : null;
+    return {
+      id: island.id,
+      ...(draft?.kind === 'move' ? { x: draft.x, y: draft.y } : arrangement?.positions[island.id] || positions[island.id]),
+      ...islandFrameSize(draft?.kind === 'resize' ? draft : arrangement?.sizes[island.id] || island), color: island.accent,
+    };
+  });
 }
 
 export function islandView(desk, island) {
@@ -801,14 +820,15 @@ export function moveIsland(id, pos) {
   const y = snap(pos.y);
   if (desk.id === ALL_DESK_ID) writeIsland(id, (island) => ({ ...island, x, y }), { touch: false });
   else writeDesk(desk.id, (d) => ({ ...d, layout: { ...d.layout, [id]: { x, y } } }));
+  log('info', 'island.island', `Moved “${getIsland(id)?.name}” on “${desk.name}”.`, { islandId: id, deskId: desk.id, x, y });
 }
 
 export function resizeIsland(id, size) {
   const island = getIsland(id);
   if (!island) return;
-  const w = snap(Math.max(ISLAND_MIN.w, size.w));
-  const h = snap(Math.max(ISLAND_MIN.h, size.h));
-  if (w === island.w && h === island.h) return;
+  const { w, h } = islandFrameSize(size);
+  if (S.ui.tagArrangement) setUi({ tagArrangement: null }, false);
+  if (w === island.w && h === island.h) { emit(); return; }
   writeIsland(id, (current) => ({ ...current, w, h }), { touch: false });
   log('info', 'island.island', `Resized “${island.name}”.`, { width: w, height: h });
 }
@@ -893,7 +913,7 @@ export function updateCardData(islandId, cardId, patch) {
 // Find the nearest free spot for a rectangle among the island's other cards.
 function freeSpot(island, rect, ignoreId = null) {
   const others = island.cards.filter((c) => c.id !== ignoreId);
-  const fits = (r) => r.x >= 0 && r.y >= 0 && !others.some((c) => rectsOverlap(r, c, GRID));
+  const fits = (r) => !others.some((c) => rectsOverlap(r, c, GRID));
   if (fits(rect)) return rect;
   for (let step = 1; step < 200; step += 1) {
     const d = step * GRID * 2;
@@ -928,8 +948,7 @@ export function addCard(islandId, { kind, title, rect, data = {}, template = nul
   });
   writeIsland(islandId, (current) => {
     const cards = [...current.cards, card];
-    const size = islandSizeFor(cards, current);
-    return { ...current, cards, w: size.w, h: size.h, mainCardId: current.mainCardId || card.id };
+    return { ...current, cards, mainCardId: current.mainCardId || card.id };
   });
   addEntry(islandId, 'card', `Added the ${type.label} card “${card.title}”.`, { ref: card.id });
   log('info', 'island.card', `Added a ${type.label} card to “${island.name}”`, { card: card.title, template: template?.name || 'none' });
@@ -941,20 +960,22 @@ export function moveCard(islandId, cardId, pos) {
   const island = getIsland(islandId);
   const card = island?.cards.find((c) => c.id === cardId);
   if (!card) return;
-  const spot = freeSpot(island, { ...card, x: Math.max(0, snap(pos.x)), y: Math.max(0, snap(pos.y)) }, cardId);
+  const spot = freeSpot(island, { ...card, x: snap(pos.x), y: snap(pos.y) }, cardId);
   writeIsland(islandId, (current) => {
     const cards = current.cards.map((c) => (c.id === cardId ? { ...c, x: spot.x, y: spot.y } : c));
-    const size = islandSizeFor(cards, current);
-    return { ...current, cards, w: size.w, h: size.h };
+    return { ...current, cards };
   });
+  log('info', 'island.card', `Moved “${card.title}” on its canvas.`, { islandId, cardId, x: spot.x, y: spot.y });
 }
 
 export function resizeCard(islandId, cardId, size) {
+  const card = getCard(islandId, cardId);
+  if (!card) return;
   writeIsland(islandId, (current) => {
     const cards = current.cards.map((c) => (c.id === cardId ? { ...c, w: snap(Math.max(CARD_MIN.w, size.w)), h: snap(Math.max(CARD_MIN.h, size.h)) } : c));
-    const fit = islandSizeFor(cards, current);
-    return { ...current, cards, w: fit.w, h: fit.h };
+    return { ...current, cards };
   });
+  log('info', 'island.card', `Resized “${card.title}” on its canvas.`, { islandId, cardId, size });
 }
 
 export function removeCard(islandId, cardId) {
@@ -1015,7 +1036,7 @@ export function switchDesk(id) {
   const desk = S.desks.find((d) => d.id === id);
   if (!desk || id === S.activeDeskId) return;
   S.activeDeskId = id;
-  setUi({ selection: null, menu: null, naming: null, focusIslandId: null });
+  setUi({ selection: null, menu: null, naming: null, focusIslandId: null, previewIslandId: null, fullIslandId: null, canvasIslandId: null, canvasCardId: null, islandGesture: null });
   scheduleSave();
   log('info', 'island.desk', `Switched to the desk “${desk.name}”`, { islands: deskIslands(desk).length });
 }
@@ -1145,8 +1166,7 @@ export function addFilesToIsland(islandId, rawFiles, { cardId = null, source = '
     };
     place(added.filter(isMediaFile), 'media', 'Media');
     place(added.filter((f) => !isMediaFile(f)), 'docs', 'Files');
-    const size = islandSizeFor(cards, current);
-    return { ...current, files: [...current.files, ...added], cards, w: size.w, h: size.h, mainCardId: current.mainCardId || cards[0]?.id || null };
+    return { ...current, files: [...current.files, ...added], cards, mainCardId: current.mainCardId || cards[0]?.id || null };
   });
   addEntry(islandId, 'file', `Brought in ${added.length} file${added.length === 1 ? '' : 's'}: ${added.slice(0, 4).map((f) => f.name).join(', ')}${added.length > 4 ? '…' : ''}`);
   log('info', 'island.files', `Added ${added.length} file${added.length === 1 ? '' : 's'} to “${island.name}”. They stay where they are on your Mac; the island only points to them.`, {

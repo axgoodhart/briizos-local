@@ -19,7 +19,7 @@ function anchor(node, toward) {
   return { x: cx + (dx * (node.h / 2)) / Math.max(1, Math.abs(dy)), y: cy + Math.sign(dy) * node.h / 2 };
 }
 
-export default function PlanningCard({ island, card, selected }) {
+export default function PlanningCard({ island, card, selected, preview = false }) {
   const boardRef = useRef(null);
   const [nodes, setNodes] = useState(card.data.nodes || []);
   const [edges, setEdges] = useState(card.data.edges || []);
@@ -38,7 +38,7 @@ export default function PlanningCard({ island, card, selected }) {
   };
 
   useEffect(() => {
-    if (!selected) return undefined;
+    if (!selected || preview) return undefined;
     const onKey = (e) => {
       if (!picked || editing || !['Backspace', 'Delete'].includes(e.key)) return;
       if (/input|textarea/i.test(document.activeElement?.tagName || '')) return;
@@ -107,7 +107,7 @@ export default function PlanningCard({ island, card, selected }) {
   const height = Math.max(...nodes.map((n) => n.y + n.h + 40), 0);
 
   return (
-    <div ref={boardRef} className="fo-plan" onDoubleClick={addNode} onPointerDown={(e) => { if (e.target === boardRef.current) setPicked(null); }}>
+    <div ref={boardRef} className="fo-plan" onDoubleClick={preview ? undefined : addNode} onPointerDown={preview ? undefined : (e) => { if (e.target === boardRef.current) setPicked(null); }}>
       <svg className="fo-plan__svg" style={{ width: Math.max(width, 10), height: Math.max(height, 10) }}>
         <defs>
           <marker id={`fo-arrow-${card.id}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -122,7 +122,7 @@ export default function PlanningCard({ island, card, selected }) {
           const end = anchor(b, { x: a.x + a.w / 2, y: a.y + a.h / 2 });
           const id = `${edge.from}>${edge.to}`;
           return (
-            <g key={id} className="fo-plan__edge" data-picked={picked?.id === id ? 'true' : undefined} onPointerDown={(e) => { e.stopPropagation(); setPicked({ type: 'edge', id }); }}>
+            <g key={id} className="fo-plan__edge" data-picked={picked?.id === id ? 'true' : undefined} onPointerDown={preview ? undefined : (e) => { e.stopPropagation(); setPicked({ type: 'edge', id }); }}>
               <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} className="fo-plan__hit" />
               <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} markerEnd={`url(#fo-arrow-${card.id})`} />
             </g>
@@ -141,8 +141,8 @@ export default function PlanningCard({ island, card, selected }) {
           data-plan-node={node.id}
           data-picked={picked?.id === node.id ? 'true' : undefined}
           style={{ left: node.x, top: node.y, width: node.w, minHeight: node.h }}
-          onPointerDown={(e) => { e.stopPropagation(); dragNode(e, node); }}
-          onDoubleClick={(e) => { e.stopPropagation(); setEditing(node.id); }}
+          onPointerDown={preview ? undefined : (e) => { e.stopPropagation(); dragNode(e, node); }}
+          onDoubleClick={preview ? undefined : (e) => { e.stopPropagation(); setEditing(node.id); }}
         >
           {editing === node.id ? (
             <textarea
@@ -160,7 +160,7 @@ export default function PlanningCard({ island, card, selected }) {
           ) : (
             <span>{node.text || ' '}</span>
           )}
-          <span className="fo-plan__handle" onPointerDown={(e) => { e.stopPropagation(); drawLink(e, node); }} title="Drag to connect" />
+          {!preview && <span className="fo-plan__handle" onPointerDown={(e) => { e.stopPropagation(); drawLink(e, node); }} title="Drag to connect" />}
         </div>
       ))}
     </div>

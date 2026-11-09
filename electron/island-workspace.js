@@ -195,10 +195,15 @@ const SNAPSHOT_MAX_CARDS = 60;
 async function snapshotCards(sender, input = {}) {
   const islandId = String(input.islandId || '');
   const cards = (Array.isArray(input.cards) ? input.cards : []).slice(0, SNAPSHOT_MAX_CARDS);
-  if (!islandId || !cards.length) return { ok: true, snapshots: {} };
+  if (!islandId || !cards.length || input.version !== 2) return { ok: true, snapshots: {} };
   const started = Date.now();
   const image = await sender.capturePage();
   const size = image.getSize();
+  const currentViewport = await sender.executeJavaScript('({ width: window.innerWidth, height: window.innerHeight })');
+  if (currentViewport.width !== input.viewport?.width || currentViewport.height !== input.viewport?.height) {
+    logger.info('island.preview.capture', 'Kept the previous card pictures because the window changed size during capture.', { islandId, activityId: input.activityId });
+    return { ok: true, snapshots: {} };
+  }
   const viewport = input.viewport?.width > 0 && input.viewport?.height > 0 ? input.viewport : (sender.getOwnerBrowserWindow()?.getContentBounds() || size);
   const ratioX = size.width / Math.max(1, viewport.width);   // capture px per CSS px; differs from Retina scale when the page is zoomed
   const ratioY = size.height / Math.max(1, viewport.height);
@@ -208,6 +213,7 @@ async function snapshotCards(sender, input = {}) {
   const skipped = [];
   for (const card of cards) {
     const rect = card.rect || {};
+    if (![rect.x, rect.y, rect.width, rect.height, card.cardWidth, card.cardHeight].every(Number.isFinite)) { skipped.push(card.cardId || '?'); continue; }
     const x = Math.max(0, Math.round(rect.x * ratioX));
     const y = Math.max(0, Math.round(rect.y * ratioY));
     const width = Math.min(size.width - x, Math.round(rect.width * ratioX));
@@ -215,13 +221,13 @@ async function snapshotCards(sender, input = {}) {
     if (!card.cardId || width < SNAPSHOT_MIN_PX || height < SNAPSHOT_MIN_PX) { skipped.push(card.cardId || '?'); continue; }
     const crop = image.crop({ x, y, width, height });
     const safeId = String(card.cardId).replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 160);
-    const target = path.join(folder, `${safeId}.png`);
+    const target = path.join(folder, `${safeId}-v2.png`);
     await fs.writeFile(`${target}.new`, crop.toPNG());
     await fs.rename(`${target}.new`, target);
-    snapshots[card.cardId] = { path: target, at: new Date().toISOString() };
+    snapshots[card.cardId] = { path: target, at: new Date().toISOString(), version: 2, cardWidth: card.cardWidth, cardHeight: card.cardHeight };
   }
-  logger.info('island.preview', `Saved ${Object.keys(snapshots).length} card picture${Object.keys(snapshots).length === 1 ? '' : 's'} for the desk Preview as the Canvas view closed.`, {
-    islandId, folder, skippedTooSmall: skipped, durationMs: Date.now() - started,
+  logger.info('island.preview.capture', `Saved ${Object.keys(snapshots).length} card picture${Object.keys(snapshots).length === 1 ? '' : 's'} for the desk Preview as the Canvas view closed.`, {
+    islandId, activityId: input.activityId, folder, skippedTooSmall: skipped, durationMs: Date.now() - started,
   });
   return { ok: true, snapshots };
 }

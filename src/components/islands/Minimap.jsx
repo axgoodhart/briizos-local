@@ -6,7 +6,7 @@ const MAP_W = 188;
 const MAP_H = 112;
 const MAP_PAD = 8;
 
-export default function Minimap({ islands, positions }) {
+export default function Minimap({ rects }) {
   const canvasRef = useRef(null);
   const frameRef = useRef(0);
   const boundsRef = useRef(null);
@@ -24,7 +24,6 @@ export default function Minimap({ islands, positions }) {
       const cam = getCamera();
       const stage = stageRect();
       const viewRect = { x: -cam.x / cam.scale, y: -cam.y / cam.scale, w: stage.width / cam.scale, h: stage.height / cam.scale };
-      const rects = islands.map((i) => ({ ...positions[i.id], w: i.w, h: i.h, color: i.accent }));
       const all = [...rects, viewRect];
       const minX = Math.min(...all.map((r) => r.x));
       const minY = Math.min(...all.map((r) => r.y));
@@ -53,7 +52,7 @@ export default function Minimap({ islands, positions }) {
     schedule();
     const off = onCamera(schedule);
     return () => { off(); cancelAnimationFrame(frameRef.current); };
-  }, [islands, positions]);
+  }, [rects]);
 
   const jump = (event) => {
     const b = boundsRef.current;

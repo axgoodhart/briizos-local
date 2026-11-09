@@ -28007,12 +28007,14 @@ input):focus-visible {
 /* Island: the old project card, grown into a workspace */
 .fo-island {
     position: absolute;
+    isolation: isolate;
+    z-index: 0;
     border: 1.5px solid rgb(var(--accent-rgb));
     border-radius: var(--fo-island-radius);
     corner-shape: var(--ui-corner-shape);
     background: var(--fo-island-bg);
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
-    transition: opacity 160ms ease, border-color 160ms ease, height .1s ease, width .1s ease;}
+    transition: opacity 160ms ease, border-color 160ms ease;}
 .fo-island::before {
     content: '';
     position: absolute;
@@ -28035,10 +28037,15 @@ input):focus-visible {
 .fo-island:hover {
     border-color: rgba(255, 255, 255, 0.85);}
 .fo-island[data-selected='true'] {
+    z-index: 1;
     border-color: rgb(var(--accent-rgb));
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(var(--accent-rgb), 0.5), 0 0 26px rgba(var(--accent-rgb), 0.26);}
 .fo-island[data-dimmed='true'] {
     opacity: 0.22;}
+.fo-island[data-controls='true'],
+.fo-island:has(.fo-rail__overflow-menu),
+.fo-island[data-resizing='true'] {
+    z-index: 10;}
 .fo-island[data-moving='true'] {
     transition: none;
     z-index: 5;
@@ -28197,7 +28204,9 @@ input):focus-visible {
     cursor: text;}
 .fo-island__ground {
     position: absolute;
-    z-index: 1;}
+    z-index: 1;
+    overflow: hidden;
+    contain: paint;}
 .fo-island__ground[data-tool]:not([data-tool='pointer']):not([data-tool='hand']) {
     cursor: crosshair;}
 .fo-island__resize,
@@ -28225,17 +28234,27 @@ input):focus-visible {
 .fo-island:hover > .fo-island__summary-hit > .fo-island__resize::after,
 .fo-card:hover > .fo-card__resize::after {
     opacity: 1;}
-/* Zoomed out, the handle grows so it stays grabbable at small scales */
-.fo-island[data-summary='true'] .fo-island__resize {
-    width: 140px;
-    height: 140px;}
-.fo-island[data-summary='true'] .fo-island__resize::after {
-    right: 34px;
-    bottom: 34px;
-    width: 44px;
-    height: 44px;
-    border-width: 6px;
-    border-radius: 0 0 10px 0;}
+.fo-island__resize {
+    z-index: 4;
+    width: max(24px, calc(24px / var(--fo-scale, 1)));
+    height: max(24px, calc(24px / var(--fo-scale, 1)));
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    touch-action: none;}
+.fo-island__resize::after {
+    right: 30%;
+    bottom: 30%;
+    width: 35%;
+    height: 35%;
+    opacity: 0.6;}
+.fo-island__resize:focus-visible {
+    outline: 2px solid var(--fo-neon);
+    outline-offset: -2px;}
+.fo-island__resize:focus-visible::after,
+.fo-island[data-resizing='true'] > .fo-island__resize::after {
+    opacity: 1;}
 
 /* Node rail along the island's bottom edge */
 .fo-rail {
@@ -28245,13 +28264,23 @@ input):focus-visible {
     pointer-events: none;}
 .fo-rail__node-wrap {
     position: absolute;
-    width: 0;}
-.fo-rail__line {
-    position: absolute;
-    left: -1.5px;
     top: 0;
     bottom: 0;
+    width: 0;}
+.fo-rail__overflow-menu {
+    position: absolute;
+    right: 0;
+    bottom: 32px;
+    max-height: 240px;
+    overflow-y: auto;
+    pointer-events: auto;
+    transform: scale(max(1, calc(1 / var(--fo-scale, 1))));
+    transform-origin: bottom right;}
+.fo-rail__line {
+    position: absolute;
     width: 3px;
+    margin-left: -1.5px;
+    transform-origin: top center;
     background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.3), rgba(var(--accent-rgb), 0.9));
     box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.45);}
 .fo-rail__node {
@@ -28260,15 +28289,15 @@ input):focus-visible {
     bottom: 0;
     display: grid;
     place-items: center;
-    width: 50px;
-    height: 50px;
+    width: var(--node-size, 50px);
+    height: var(--node-size, 50px);
     transform: translate(-50%, 50%);
     border: 1px solid rgba(var(--accent-rgb), 0.55);
     border-radius: 16px;
     background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.5), rgba(var(--accent-rgb), 0.16)), #08140f;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 16px rgba(var(--accent-rgb), 0.22);
     color: #fff;
-    font-size: 22px;
+    font-size: calc(var(--node-size, 50px) * 0.44);
     pointer-events: auto;
     transition: transform 0.16s ease;}
 .fo-rail__node:hover {
@@ -31151,9 +31180,12 @@ button.fo-stack__fact:hover b {
 .fo-root[data-dim='true'] .fo-full {
     background: linear-gradient(to top left, #00171b, #001314, black);}
 
-/* Desk Preview: cards as flat pictures, nothing runs */
+/* Desk Preview: read-only content; captured pictures only for executable sessions. */
 .fo-card--preview {
-    cursor: default;}
+    cursor: pointer;}
+.fo-card--preview:focus-visible {
+    outline: 2px solid var(--fo-neon);
+    outline-offset: -2px;}
 .fo-card--preview .fo-card__head {
     cursor: default;}
 .fo-preview {
@@ -31161,20 +31193,48 @@ button.fo-stack__fact:hover b {
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
     background: rgba(0, 0, 0, 0.25);}
-.fo-preview img {
+.fo-preview__picture {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     object-position: top left;
     pointer-events: none;}
-.fo-preview__blank {
-    font-size: 44px;
-    color: rgba(var(--accent-rgb), 0.35);}
+.fo-preview :is(.fo-media__grid, .fo-docs__list, .fo-thoughts, .fo-goals, .fo-agent, .fo-money, .fo-plan) {
+    overflow: hidden;}
+.fo-preview .fo-docs__row {
+    flex-shrink: 0;}
+.fo-preview__empty {
+    margin: 8px;
+    color: var(--fo-soft);
+    font-size: 12px;}
+.fo-preview__text {
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;}
+.fo-preview__session {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    font-size: 12px;
+    overflow-wrap: anywhere;}
+.fo-preview__session pre {
+    margin: 0;
+    white-space: pre-wrap;}
+.fo-preview .fo-missing {
+    padding: 6px;
+    font-size: 11px;
+    overflow-wrap: anywhere;}
+
+/* Window crops exclude controls; obscured or partial cards retain their last clean picture. */
+.fo-root[data-snapshotting] :is(.fo-top, .fo-tools, .fo-canvas__frame, .fo-canvas__tab, .fo-canvas__corner, .fo-canvas__rail, .fo-card__menu, .fo-card__resize) {
+    visibility: hidden;}
 
 /* Size snapper beside the resize handle: Small, Medium, Large */
 .fo-snapper {
@@ -31231,7 +31291,15 @@ button.fo-stack__fact:hover b {
     letter-spacing: 0.01em;
     white-space: nowrap;
     opacity: 0.8;
-    pointer-events: none;}
+    text-align:left;
+    width:400px;
+    transform:translateX(-1200px)translateY(300px)scale(2.8);
+    pointer-events: none;
+    overflow-wrap: anywhere;
+        flex-wrap: wrap;
+        overflow: hidden;
+        text-wrap-mode: wrap;
+}
 .fo-desk__rowlabel .fo-whisper {
     font-size: 28px;
     font-family: var(--fo-mono);}

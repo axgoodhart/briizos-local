@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { moveCard, removeCard, resizeCard, saveCardTemplate, select, setMainCard, updateCard } from './store';
 import { getScale } from './camera';
 import { trackPointer } from './gestures';
@@ -34,6 +34,8 @@ function CardMenu({ island, card, isMain, onRename, onClose }) {
 
 const CardFrame = memo(function CardFrame({ island, card, packed, selected, isMain, terminal, task, tasks, fileStatus }) {
   const ref = useRef(null);
+  const gestureRef = useRef(null);
+  useEffect(() => () => gestureRef.current?.(), []);
   const [renaming, setRenaming] = useState(false);
   const [menu, setMenu] = useState(false);
   const type = cardType(card.kind);
@@ -43,7 +45,8 @@ const CardFrame = memo(function CardFrame({ island, card, packed, selected, isMa
     select({ islandId: island.id, cardId: card.id });
     if (packed) return;
     const el = ref.current;
-    trackPointer(event, {
+    gestureRef.current?.();
+    gestureRef.current = trackPointer(event, {
       threshold: 3,
       onMove: (dx, dy) => {
         const scale = getScale();
@@ -63,18 +66,20 @@ const CardFrame = memo(function CardFrame({ island, card, packed, selected, isMa
   };
 
   const startResize = (event) => {
+    if (event.button !== 0) return;
     const el = ref.current;
-    trackPointer(event, {
+    gestureRef.current?.();
+    gestureRef.current = trackPointer(event, {
       onMove: (dx, dy) => {
         const scale = getScale();
         el.style.width = `${Math.max(CARD_MIN.w, card.w + dx / scale)}px`;
         el.style.height = `${Math.max(CARD_MIN.h, card.h + dy / scale)}px`;
       },
-      onEnd: (dx, dy) => {
+      onEnd: (dx, dy, e, clicked) => {
         const scale = getScale();
         el.style.width = `${card.w}px`;
         el.style.height = `${card.h}px`;
-        resizeCard(island.id, card.id, { w: card.w + dx / scale, h: card.h + dy / scale });
+        if (e && !clicked) resizeCard(island.id, card.id, { w: card.w + dx / scale, h: card.h + dy / scale });
       },
     });
   };

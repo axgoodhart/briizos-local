@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import {
-  activeDesk, attach, closeFullView, deskIslands, deskPositions, detach, getIsland, getState, load, removeCard, setUi, useIslandVersion,
+  activeDesk, attach, closeFullView, deskIslands, deskRects, detach, getIsland, getState, load, removeCard, setUi, useIslandVersion,
   closePanel,
 } from './store';
 import { frameRects } from './camera';
@@ -25,8 +25,7 @@ export default function IslandsApp() {
   const { ui } = S;
   const desk = activeDesk();
   const islands = deskIslands(desk);
-  const positions = ui.tagArrangement?.deskId === desk.id ? ui.tagArrangement.positions : deskPositions(desk, islands);
-  const rects = islands.map((i) => ({ ...positions[i.id], ...(ui.tagArrangement?.sizes[i.id] || { w: i.w, h: i.h }) }));
+  const rects = deskRects(desk, islands);
   const focusIsland = getIsland(ui.focusIslandId || ui.selection?.islandId);
   const panelIsland = getIsland(ui.panelIslandId);
   const fullIsland = getIsland(ui.fullIslandId);
@@ -35,11 +34,12 @@ export default function IslandsApp() {
   useEffect(() => {
     if (!ui.zoomTo || ui.stack || ui.fullIslandId || ui.canvasIslandId) return;
     const island = getIsland(ui.zoomTo);
-    const sorted = ui.tagArrangement?.deskId === activeDesk().id ? ui.tagArrangement : null; // zoom to where it sits right now, sorted or not
-    const pos = sorted ? sorted.positions[ui.zoomTo] : deskPositions(activeDesk(), [island].filter(Boolean))[ui.zoomTo];
-    const size = sorted?.sizes[ui.zoomTo] || (island && { w: island.w, h: island.h });
-    if (island && pos) requestAnimationFrame(() => frameRects([{ ...pos, ...size }], { minScale: Math.min(2.5, activeDesk().previewZoom + 0.01), maxScale: 1 }));
-    setUi({ zoomTo: null, focusIslandId: ui.zoomTo });
+    const rect = deskRects().find((item) => item.id === ui.zoomTo);
+    if (island && rect) requestAnimationFrame(() => {
+      const now = getState().ui;
+      if (!now.canvasIslandId && !now.fullIslandId && !now.stack && now.previewIslandId === island.id) frameRects([rect], { maxScale: 1 });
+    });
+    setUi({ zoomTo: null, focusIslandId: ui.zoomTo, previewIslandId: ui.zoomTo });
   }, [ui.zoomTo, ui.stack, ui.fullIslandId, ui.canvasIslandId]);
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export default function IslandsApp() {
         else if (now.fullIslandId) closeFullView();
         else if (now.canvasIslandId) window.dispatchEvent(new CustomEvent('island-canvas-close'));
         else if (now.tagArrangement) setUi({ tagArrangement: null });
-        else setUi({ selection: null, tool: 'pointer' });
+        else setUi({ selection: null, previewIslandId: null, tool: 'pointer' });
       }
       if ((e.key === 'Backspace' || e.key === 'Delete') && now.selection?.cardId && !now.stack) {
         const kind = getIsland(now.selection.islandId)?.cards.find((c) => c.id === now.selection.cardId)?.kind;
@@ -88,8 +88,8 @@ export default function IslandsApp() {
           {fullIsland ? (
             <FullView island={fullIsland} selectedCardId={ui.selection?.islandId === fullIsland.id ? ui.selection.cardId || null : null} fileStatus={S.fileStatus} terminals={S.terminals} tasks={S.tasks} />
           ) : canvasIsland ? (
-            <CanvasView island={canvasIsland} selectedCardId={ui.selection?.islandId === canvasIsland.id ? ui.selection.cardId || null : null} tool={ui.tool} fileStatus={S.fileStatus} terminals={S.terminals} tasks={S.tasks} />
-          ) : ui.stack ? <StackView islands={islands} /> : <DeskView desk={desk} islands={islands} />}
+            <CanvasView island={canvasIsland} focusCardId={ui.canvasCardId} selectedCardId={ui.selection?.islandId === canvasIsland.id ? ui.selection.cardId || null : null} tool={ui.tool} fileStatus={S.fileStatus} terminals={S.terminals} tasks={S.tasks} />
+          ) : ui.stack ? <StackView islands={islands} /> : <DeskView desk={desk} islands={islands} rects={rects} />}
           {!ui.stack && !fullIsland && <ToolPalette tool={ui.tool} />}
           {!ui.stack && !fullIsland && !canvasIsland && <TagStrip desk={desk} />}
           {!fullIsland && !canvasIsland && <DeskControls desk={desk} rects={rects} stack={ui.stack} minimap={ui.minimap} />}

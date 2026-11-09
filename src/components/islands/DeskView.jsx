@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ALL_DESK_ID, deskPositions, getState, importPaths, matchesTagFilter, select, setDeskViewport, setUi,
+  ALL_DESK_ID, getState, importPaths, matchesTagFilter, select, setDeskViewport, setUi,
 } from './store';
 import {
   attachCamera, detachCamera, frameRects, getCamera, getScale, onCamera, panBy, screenToWorld, viewRect,
@@ -23,22 +23,21 @@ function matchesQuery(island, query) {
     .some((text) => normalizeText(text).includes(q));
 }
 
-export default function DeskView({ desk, islands }) {
+export default function DeskView({ desk, islands, rects }) {
   const stageRef = useRef(null);
   const worldRef = useRef(null);
-  const [summary, setSummary] = useState(false);
+  const [scale, setScale] = useState(getScale);
+  const summary = scale < desk.previewZoom;
   const [marquee, setMarquee] = useState(null);
   const spaceDown = useStageInput(stageRef);
   const [visibleKey, setVisibleKey] = useState(null);
   const S = getState();
   const { ui } = S;
   const arrangement = ui.tagArrangement?.deskId === desk.id ? ui.tagArrangement : null;
-  const positions = arrangement ? arrangement.positions : deskPositions(desk, islands);
-  const sizeOf = (island) => arrangement?.sizes[island.id] || { w: island.w, h: island.h };
+  const positions = Object.fromEntries(rects.map((rect) => [rect.id, rect]));
+  const sizeOf = (island) => positions[island.id];
   const latest = useRef({ islands, positions, sizeOf });
   latest.current = { islands, positions, sizeOf };
-  const lineRef = useRef(desk.previewZoom);   // the zoom line is a desk setting; read live without re-attaching the camera
-  lineRef.current = desk.previewZoom;
 
   // Only islands near the view are in the page; the rest cost no graphics memory.
   const cull = () => {
@@ -53,25 +52,24 @@ export default function DeskView({ desk, islands }) {
   // Camera per desk: its saved view, or everything framed.
   useLayoutEffect(() => {
     const saved = desk.viewport || (desk.id === ALL_DESK_ID ? S.viewport : null);
-    attachCamera(stageRef.current, worldRef.current, saved);
-    if (!saved) {
-      requestAnimationFrame(() => frameRects(islands.map((i) => ({ ...positions[i.id], w: i.w, h: i.h })), { animate: false }));
-    }
-    setSummary(getScale() < lineRef.current);
+    const world = worldRef.current;
+    attachCamera(stageRef.current, world, saved);
+    const initialFrame = !saved ? requestAnimationFrame(() => frameRects(rects, { animate: false })) : 0;
+    setScale(getScale());
     let timer = null;
     let frame = 0;
-    const off = onCamera((cam) => {
-      setSummary((was) => (was !== cam.scale < lineRef.current ? cam.scale < lineRef.current : was));
+    const off = onCamera((cam, reason) => {
+      setScale(cam.scale);
+      if (reason === 'navigate' && getState().ui.previewIslandId) setUi({ previewIslandId: null });
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(cull);
       clearTimeout(timer);
       timer = setTimeout(() => setDeskViewport(desk.id, getCamera()), 500);
     });
-    return () => { off(); clearTimeout(timer); cancelAnimationFrame(frame); detachCamera(worldRef.current); };
+    return () => { off(); clearTimeout(timer); cancelAnimationFrame(frame); cancelAnimationFrame(initialFrame); setDeskViewport(desk.id, getCamera()); detachCamera(world); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [desk.id]);
 
-  useEffect(() => { setSummary(getScale() < desk.previewZoom); }, [desk.previewZoom]);
 
   const startPan = (event) => {
     let last = { x: 0, y: 0 };
@@ -154,7 +152,7 @@ export default function DeskView({ desk, islands }) {
             y={positions[island.id].y}
             viewId={desk.islandViews?.[island.id] || desk.view}
             showAgents={desk.showAgents}
-            summary={summary}
+            summary={summary && ui.previewIslandId !== island.id}
             selected={ui.selection?.islandId === island.id}
             selectedCardId={ui.selection?.islandId === island.id ? ui.selection.cardId || null : null}
             dimmed={!matchesQuery(island, ui.query) || !matchesTagFilter(island, ui.tagFilter)}
@@ -162,7 +160,8 @@ export default function DeskView({ desk, islands }) {
             fileStatus={S.fileStatus}
             terminals={S.terminals}
             tasks={S.tasks}
-            forcedSize={arrangement?.sizes[island.id] || null}
+            frame={positions[island.id]}
+            scale={scale}
           />
         ))}
         {arrangement?.rows.map((row) => (
@@ -179,7 +178,7 @@ export default function DeskView({ desk, islands }) {
           Drag across empty space to make an island.
         </div>
       )}
-      {ui.minimap && <Minimap desk={desk} islands={islands} positions={positions} />}
+      {ui.minimap && <Minimap rects={rects} />}
     </main>
   );
 }

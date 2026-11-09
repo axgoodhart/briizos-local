@@ -1,11 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import logger from '../../../lib/logger';
 import { importPaths, relocateFile, removeFileFromCard, setCover } from '../store';
 import { GLYPH } from '../catalog';
 import { pickFiles } from '../gestures';
 import { isAudio, isVideo, toFileUrl } from '../util';
 
-function Preview({ file, large = false }) {
-  const src = toFileUrl(file.path);
+function Preview({ file, large = false, still = false }) {
+  const src = `${toFileUrl(file.path)}?t=${encodeURIComponent(file.modifiedAt || '')}`;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (failed || (still && (isVideo(file) || isAudio(file)))) return (
+    <div className="fo-media__audio">
+      <span className="fo-glyph">{failed ? GLYPH.warning : isVideo(file) ? GLYPH.play : '􀑪'}</span>
+      <span>{file.name}</span>
+    </div>
+  );
   if (isVideo(file)) return <video className="fo-media__img" src={src} muted={!large} controls={large} playsInline preload="metadata" />;
   if (isAudio(file)) {
     return (
@@ -16,10 +25,13 @@ function Preview({ file, large = false }) {
       </div>
     );
   }
-  return <img className="fo-media__img" src={src} alt={file.name} loading="lazy" draggable={false} />;
+  return <img className="fo-media__img" src={src} alt={file.name} loading="lazy" draggable={false} onError={() => {
+    setFailed(true);
+    logger.warn('island.files.preview', `Could not display a picture of “${file.name}”.`, { file: file.path, nextStep: 'Open the Media card on Canvas to inspect or locate this file.' });
+  }} />;
 }
 
-export default function MediaCard({ island, card, fileStatus }) {
+export default function MediaCard({ island, card, fileStatus, preview = false }) {
   const [openId, setOpenId] = useState(null);
   const files = useMemo(() => {
     const ids = new Set(card.data.fileIds || []);
@@ -33,7 +45,7 @@ export default function MediaCard({ island, card, fileStatus }) {
     if (paths.length) importPaths(paths, { islandId: island.id, cardId: card.id });
   };
 
-  if (open) {
+  if (open && !preview) {
     return (
       <div className="fo-media fo-media--open">
         <div className="fo-media__bar">
@@ -49,10 +61,13 @@ export default function MediaCard({ island, card, fileStatus }) {
     );
   }
 
+  // Only the rows visible in a desk card need pictures; Canvas keeps the complete gallery.
+  const columns = Math.max(1, Math.floor((card.w - 8) / 94));
+  const shown = preview ? files.slice(0, columns * Math.ceil(card.h / 80)) : files;
   return (
     <div className="fo-media">
       <div className="fo-media__grid">
-        {files.map((file) => {
+        {shown.map((file) => {
           const missing = fileStatus?.[file.path] === 'missing';
           return (
             <figure
@@ -60,16 +75,16 @@ export default function MediaCard({ island, card, fileStatus }) {
               className="fo-media__tile"
               data-missing={missing ? 'true' : undefined}
               title={file.name}
-              onClick={() => !missing && setOpenId(file.id)}
-              onDoubleClick={() => !missing && window.api.islandOpenPath(file.path)}
+              onClick={preview ? undefined : () => !missing && setOpenId(file.id)}
+              onDoubleClick={preview ? undefined : () => !missing && window.api.islandOpenPath(file.path)}
             >
               {missing ? (
                 <div className="fo-missing">
                   <span className="fo-glyph">{GLYPH.warning}</span>
-                  <button type="button" className="fo-link" onClick={(e) => { e.stopPropagation(); relocateFile(island.id, file.id); }}>Find it</button>
+                  {preview ? <span>{file.name} · missing</span> : <button type="button" className="fo-link" onClick={(e) => { e.stopPropagation(); relocateFile(island.id, file.id); }}>Find it</button>}
                 </div>
-              ) : <Preview file={file} />}
-              {!missing && (
+              ) : <Preview file={file} still={preview} />}
+              {!preview && !missing && (
                 <button
                   type="button"
                   className="fo-media__cover"
@@ -78,14 +93,15 @@ export default function MediaCard({ island, card, fileStatus }) {
                   title={island.cover?.path === file.path ? 'Island cover (click to remove)' : 'Use as the island cover'}
                 ><span className="fo-glyph">􀏅</span></button>
               )}
-              <button type="button" className="fo-media__remove" onClick={(e) => { e.stopPropagation(); removeFileFromCard(island.id, card.id, file.id); }} title="Take off this card">
+              {!preview && <button type="button" className="fo-media__remove" onClick={(e) => { e.stopPropagation(); removeFileFromCard(island.id, card.id, file.id); }} title="Take off this card">
                 <span className="fo-glyph">{GLYPH.close}</span>
-              </button>
+              </button>}
             </figure>
           );
         })}
-        <button type="button" className="fo-media__add" onClick={add} title="Add media"><span className="fo-glyph">{GLYPH.plus}</span></button>
+        {!preview && <button type="button" className="fo-media__add" onClick={add} title="Add media"><span className="fo-glyph">{GLYPH.plus}</span></button>}
       </div>
+      {preview && !files.length && <p className="fo-preview__empty">No media attached</p>}
     </div>
   );
 }

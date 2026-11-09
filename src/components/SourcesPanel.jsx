@@ -128,13 +128,13 @@ function logInterpretation(log) {
 
 function activityInterpretation(activity) {
   if (activity.level === 'error') {
-    return `${activity.problemCount} recorded detail${activity.problemCount === 1 ? '' : 's'} report a failure. Expand the individual steps below to see what failed and what, if anything, continued.`;
+    return 'This activity contains a failure. Expand its steps to see the cause and what continued; several details can describe the same failure.';
   }
   if (activity.level === 'warn') {
     return `${activity.problemCount} recorded detail${activity.problemCount === 1 ? '' : 's'} need attention. The remaining details are retained to show what led to that warning.`;
   }
   if (activity.detailCount > 1) {
-    return `${activity.detailCount} related details were combined under one activity identifier. Nothing was discarded; each original record is available below.`;
+    return `${activity.detailCount} related details were grouped${activity.activityId ? ' under one activity identifier' : ' by subject and time'}. Each original record is available below.`;
   }
   return logInterpretation(activity.details[0]);
 }
@@ -938,7 +938,7 @@ function SourcesPanel() {
                           <div className="log-repeat-summary">
                             <strong>Repeated details folded into this card</strong>
                             {activity.repeated.map((repeat) => (
-                              <span key={`${repeat.type}-${repeat.message}`}>
+                              <span key={repeat.key}>
                                 {repeat.count}× {repeat.message || humanizeLogToken(repeat.type)}
                               </span>
                             ))}
@@ -947,7 +947,7 @@ function SourcesPanel() {
                         <div className="log-activity-meta">
                           {activity.activityId
                             ? <>Activity ID: <code>{activity.activityId}</code></>
-                            : <>Legacy grouping: related records within a 10-minute window</>}
+                            : <>{activity.id.startsWith('legacy-island:') ? 'Legacy grouping: same Island subject and activity type within a 10-minute window' : 'Legacy grouping: related records within a 10-minute window'}</>}
                         </div>
                         <div className="log-activity-details">
                           {activity.details.map((log) => {

@@ -1,14 +1,16 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  cardPicture, cardsForView, moveIsland, openCanvas, openFullView, openPanel, resizeIsland, select, setFog, setIslandView,
-  setUi, shapeOf, snapIslandShape, updateIsland, addCard, importPaths, getIsland, addFilesToIsland,
+  cardsForView, moveIsland, openCanvas, openFullView, openPanel, resizeIsland, select, setFog, setIslandView,
+  setUi, shapeOf, snapIslandShape, updateIsland, addCard, importPaths, getIsland, getState, addFilesToIsland,
 } from './store';
 import { getScale, screenToWorld } from './camera';
 import { pickFiles, trackPointer } from './gestures';
 import {
-  CARD_MIN, GLYPH, GRID, ISLAND_HEAD, ISLAND_MIN, ISLAND_PAD, ISLAND_RAIL, ISLAND_SHAPES, ISLAND_VIEWS, cardType,
+  CARD_MIN, GLYPH, ISLAND_SHAPES, ISLAND_VIEWS, cardType,
 } from './catalog';
 import { snap, toFileUrl, uid } from './util';
+import { islandLayout, islandFrameSize } from './layout';
+import CardPreview from './CardPreview';
 
 // What a drag with the current tool makes on an island. Shared with the Canvas view.
 export async function placeFromTool(island, tool, rect, screen) {
@@ -34,10 +36,9 @@ export async function placeFromTool(island, tool, rect, screen) {
   setUi({ menu: { islandId: island.id, rect, screen } });
 }
 
-// Desk Preview: a card as a flat picture. Nothing inside it runs.
-export function PreviewCard({ island, card, selected, isMain, onOpen }) {
+// Desk Preview: read-only content in the card's saved rectangle.
+export function PreviewCard({ island, card, selected, isMain, onOpen, fileStatus, tasks, terminal }) {
   const type = cardType(card.kind);
-  const picture = cardPicture(island, card);
   return (
     <article
       className="fo-card fo-card--preview"
@@ -48,23 +49,25 @@ export function PreviewCard({ island, card, selected, isMain, onOpen }) {
       style={{ left: card.x, top: card.y, width: card.w, height: card.h }}
       onPointerDown={(e) => { e.stopPropagation(); select({ islandId: island.id, cardId: card.id }); }}
       onDoubleClick={(e) => { e.stopPropagation(); onOpen(); }}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
       title={`${card.title} · double-click to open the canvas`}
     >
       <header className="fo-card__head">
         <span className="fo-glyph fo-card__glyph">{type.glyph}</span>
         <span className="fo-card__title">{card.title}</span>
       </header>
-      <div className="fo-card__body fo-preview">
-        {picture ? <img src={`${toFileUrl(picture.path)}?t=${encodeURIComponent(picture.at || '')}`} alt="" draggable={false} loading="lazy" />
-          : <span className="fo-glyph fo-preview__blank">{type.glyph}</span>}
+      <div className="fo-card__body fo-preview" inert="">
+        <CardPreview island={island} card={card} fileStatus={fileStatus} tasks={tasks} terminal={terminal} />
       </div>
     </article>
   );
 }
 
 // The size snapper beside the resize handle: Small, Medium, Large.
-function SizeSnapper({ island, onClose, onChoose }) {
-  const current = shapeOf(island.w, island.h);
+function SizeSnapper({ island, size, onClose }) {
+  const current = shapeOf(size.w, size.h);
   const scale = 1 / Math.max(0.05, getScale());
   useEffect(() => {
     const away = (e) => { if (!e.target.closest?.('.fo-snapper, .fo-island__resize')) onClose(); };
@@ -83,7 +86,8 @@ function SizeSnapper({ island, onClose, onChoose }) {
           data-shape={shape.id}
           aria-pressed={current === shape.id}
           title={`${shape.label} · ${shape.w}×${shape.h}`}
-          onClick={() => { onChoose(); snapIslandShape(island.id, shape.id); onClose(); }}
+          aria-label={shape.label}
+          onClick={() => { snapIslandShape(island.id, shape.id); onClose(); }}
         ><i style={{ aspectRatio: `${shape.w} / ${shape.h}` }} /></button>
       ))}
     </div>
@@ -92,17 +96,6 @@ function SizeSnapper({ island, onClose, onChoose }) {
 
 // Palette tools that make a card directly when you drag on an island.
 export const TOOL_KINDS = { terminal: 'terminal', doc: 'docs', web: 'webview', text: 'thoughts', pencil: 'planning' };
-
-function packCards(cards) {
-  let x = 0;
-  return [...cards]
-    .sort((a, b) => a.y - b.y || a.x - b.x)
-    .map((card) => {
-      const placed = { ...card, x, y: 0 };
-      x += card.w + GRID * 2;
-      return placed;
-    });
-}
 
 function chipsFor(island) {
   const counts = new Map();
@@ -130,37 +123,55 @@ function IslandSummary({ island, fog, onAdd }) {
   );
 }
 
-function NodeRail({ island, cards, height, terminals, tasks }) {
+function NodeRail({ island, layout, terminals, tasks, selectedCardId }) {
+  const [more, setMore] = useState(false);
+  const moreRef = useRef(null);
+  useEffect(() => {
+    if (!more) return undefined;
+    const close = (event) => { if (!moreRef.current?.contains(event.target)) setMore(false); };
+    const escape = (event) => { if (event.key === 'Escape') setMore(false); };
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', escape);
+    return () => { window.removeEventListener('pointerdown', close, true); window.removeEventListener('keydown', escape); };
+  }, [more]);
   return (
-    <div className="fo-rail" aria-hidden="false">
-      {cards.map((card) => {
-        const cx = ISLAND_PAD + card.x + card.w / 2;
-        const top = ISLAND_HEAD + card.y + card.h;
+    <div className="fo-rail">
+      {layout.nodes.map(({ card, x, size, from }) => {
         const task = card.kind === 'agent' ? tasks[card.data.taskId] : null;
         const live = (card.kind === 'terminal' && terminals[card.id]?.running)
           || (task && task.automated && ['active', 'in_progress', 'running', 'pending'].includes(task.status));
-        const waiting = task?.status === 'waiting';
+        const dx = from ? x - from.x : 0;
+        const dy = from ? layout.frame.h - from.y : 0;
         return (
-          <div key={card.id} className="fo-rail__node-wrap" style={{ left: cx, top, height: height - top }}>
-            <span className="fo-rail__line" />
+          <div key={card.id} className="fo-rail__node-wrap" style={{ left: x }}>
+            {from && <span className="fo-rail__line" style={{ left: from.x - x, top: from.y, height: Math.hypot(dx, dy), transform: `rotate(${-Math.atan2(dx, dy)}rad)` }} />}
             <button
               type="button"
               className="fo-rail__node"
+              style={{ '--node-size': `${size}px` }}
               data-kind={card.kind}
               data-live={live ? 'true' : undefined}
-              data-waiting={waiting ? 'true' : undefined}
-              title={card.title}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (card.kind === 'thoughts') setUi({ questions: { islandId: island.id } });
-                select({ islandId: island.id, cardId: card.id });
-              }}
+              data-waiting={task?.status === 'waiting' ? 'true' : undefined}
+              aria-pressed={selectedCardId === card.id}
+              title={`${card.title} · open on canvas`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); openCanvas(island.id, card.id); }}
             >
               <span className="fo-glyph">{cardType(card.kind).glyph}</span>
             </button>
           </div>
         );
       })}
+      {layout.overflow && (
+        <div ref={moreRef} className="fo-rail__node-wrap" style={{ left: layout.overflow.x }}>
+          <button type="button" className="fo-rail__node" aria-expanded={more} aria-label={`Open ${layout.overflow.cards.length} more cards`} title="More cards" onPointerDown={(e) => e.stopPropagation()} onClick={() => setMore((open) => !open)}>
+            <span className="fo-glyph">{GLYPH.more}</span>
+          </button>
+          {more && <div className="fo-menu fo-rail__overflow-menu" onPointerDown={(e) => e.stopPropagation()}>
+            {layout.overflow.cards.map((card) => <button key={card.id} type="button" className="fo-menu__item" onClick={() => openCanvas(island.id, card.id)}><span className="fo-glyph">{cardType(card.kind).glyph}</span> {card.title}</button>)}
+          </div>}
+        </div>
+      )}
     </div>
   );
 }
@@ -182,73 +193,55 @@ function ViewMenu({ islandId, current, onClose }) {
 }
 
 const Island = memo(function Island({
-  island, x, y, viewId, showAgents, summary, selected, selectedCardId, dimmed, tool, fileStatus, terminals, tasks, forcedSize = null,
+  island, x, y, viewId, showAgents, summary, selected, selectedCardId, dimmed, tool, fileStatus, terminals, tasks, frame, scale,
 }) {
   const ref = useRef(null);
   const [renaming, setRenaming] = useState(false);
   const [viewMenu, setViewMenu] = useState(false);
   const [marquee, setMarquee] = useState(null);
   const [snapper, setSnapper] = useState(false);
+  const gesture = getState().ui.islandGesture;
+  const resizing = gesture?.islandId === island.id && gesture.kind === 'resize';
+  const gestureRef = useRef(null);
+  useEffect(() => () => gestureRef.current?.(), []);
   const view = viewId || 'full';
-  const packed = view !== 'full' && !forcedSize;
   const visible = useMemo(() => cardsForView(island, view, showAgents), [island, view, showAgents]);
-  const cards = useMemo(() => (packed ? packCards(visible) : visible), [visible, packed]);
-  const size = useMemo(() => {
-    if (forcedSize) return forcedSize;
-    if (!packed) return { w: island.w, h: island.h };
-    const right = cards.reduce((m, c) => Math.max(m, c.x + c.w), 0);
-    const bottom = cards.reduce((m, c) => Math.max(m, c.y + c.h), 0);
-    return { w: Math.max(ISLAND_MIN.w, right + ISLAND_PAD * 2), h: Math.max(ISLAND_MIN.h, bottom + ISLAND_HEAD + ISLAND_RAIL + ISLAND_PAD) };
-  }, [packed, cards, island.w, island.h, forcedSize]);
+  const layout = useMemo(() => islandLayout(frame || island, visible, scale, view), [frame, island, visible, scale, view]);
+  const { frame: size, content, cards, origin: viewOrigin } = layout;
   const viewLabel = ISLAND_VIEWS.find((v) => v.id === view)?.label || 'Full view';
 
   const startMove = (event) => {
     if (event.button !== 0 || event.target.closest('.fo-island__gear, .fo-island__full, .fo-island__canvas, .fo-island__fog, .fo-island__resize, .fo-snapper, .fo-summary__add')) return;
     const onView = !!event.target.closest('.fo-island__view');
-    const el = ref.current;
-    trackPointer(event, {
+    const dragScale = getScale();
+    gestureRef.current?.();
+    gestureRef.current = trackPointer(event, {
       threshold: 3,
-      onMove: (dx, dy) => {
-        const scale = getScale();
-        el.style.left = `${x + dx / scale}px`;
-        el.style.top = `${y + dy / scale}px`;
-        el.dataset.moving = 'true';
-      },
+      onMove: (dx, dy) => setUi({ islandGesture: { kind: 'move', islandId: island.id, x: x + dx / dragScale, y: y + dy / dragScale } }),
       onEnd: (dx, dy, e, clicked) => {
-        delete el.dataset.moving;
-        el.style.left = `${x}px`;
-        el.style.top = `${y}px`;
+        setUi({ islandGesture: null });
+        if (!e) return;
         if (clicked) {
           if (onView) setViewMenu((v) => !v);
           else select({ islandId: island.id });
-          return;
-        }
-        const scale = getScale();
-        moveIsland(island.id, { x: x + dx / scale, y: y + dy / scale });
+        } else moveIsland(island.id, { x: x + dx / dragScale, y: y + dy / dragScale });
       },
     });
   };
 
   const startResize = (event) => {
     if (event.button !== 0) return;
-    const el = ref.current;
-    setSnapper(true);
-    trackPointer(event, {
+    const dragScale = getScale();
+    setSnapper(false);
+    gestureRef.current?.();
+    gestureRef.current = trackPointer(event, {
       threshold: 3,
-      onMove: (dx, dy) => {
-        const scale = getScale();
-        el.style.width = `${Math.max(ISLAND_MIN.w, size.w + dx / scale)}px`;
-        el.style.height = `${Math.max(ISLAND_MIN.h, size.h + dy / scale)}px`;
-      },
+      onMove: (dx, dy) => setUi({ islandGesture: { kind: 'resize', islandId: island.id, ...islandFrameSize({ w: size.w + dx / dragScale, h: size.h + dy / dragScale }) } }),
       onEnd: (dx, dy, e, clicked) => {
-        const scale = getScale();
-        el.style.width = `${size.w}px`;
-        el.style.height = `${size.h}px`;
-        if (!clicked && e) {
-          if (forcedSize) setUi({ tagArrangement: null });
-          if (packed) setIslandView(island.id, 'full');
-          resizeIsland(island.id, { w: size.w + dx / scale, h: size.h + dy / scale });
-        }
+        setUi({ islandGesture: null });
+        if (!e) return;
+        if (clicked) setSnapper(true);
+        else resizeIsland(island.id, { w: size.w + dx / dragScale, h: size.h + dy / dragScale });
       },
     });
   };
@@ -256,7 +249,7 @@ const Island = memo(function Island({
   // Ground coordinates are relative to the island's card area.
   const groundPoint = (clientX, clientY) => {
     const at = screenToWorld(clientX, clientY);
-    return { x: at.x - x - ISLAND_PAD, y: at.y - y - ISLAND_HEAD };
+    return { x: at.x - x - content.x, y: at.y - y - content.y };
   };
 
   const onGroundPointerDown = (event) => {
@@ -285,7 +278,7 @@ const Island = memo(function Island({
           w: snap(Math.max(CARD_MIN.w, w)),
           h: snap(Math.max(CARD_MIN.h, h)),
         };
-        placeFromTool(island, tool, rect, { x: e.clientX, y: e.clientY });
+        placeFromTool(island, tool, { ...rect, x: rect.x + viewOrigin.x, y: rect.y + viewOrigin.y }, { x: e.clientX, y: e.clientY });
       },
     });
   };
@@ -293,7 +286,7 @@ const Island = memo(function Island({
   const onGroundDoubleClick = (event) => {
     if (event.target !== event.currentTarget) return;
     const at = groundPoint(event.clientX, event.clientY);
-    setUi({ menu: { islandId: island.id, rect: { x: snap(Math.max(0, at.x)), y: snap(Math.max(0, at.y)), w: 0, h: 0 }, screen: { x: event.clientX, y: event.clientY } } });
+    setUi({ menu: { islandId: island.id, rect: { x: snap(Math.max(0, at.x)) + viewOrigin.x, y: snap(Math.max(0, at.y)) + viewOrigin.y, w: 0, h: 0 }, screen: { x: event.clientX, y: event.clientY } } });
   };
 
   const commitName = (value) => {
@@ -312,6 +305,9 @@ const Island = memo(function Island({
       data-summary={summary ? 'true' : undefined}
       data-fog={island.fog ? 'true' : undefined}
       data-cover={island.cover ? 'true' : undefined}
+      data-resizing={resizing ? 'true' : undefined}
+      data-moving={gesture?.islandId === island.id && gesture.kind === 'move' ? 'true' : undefined}
+      data-controls={snapper || viewMenu ? 'true' : undefined}
       style={{ left: x, top: y, width: size.w, height: size.h, '--accent': island.accent, '--accent-rgb': island.accentRgb }}
     >
       {island.cover && (
@@ -322,7 +318,6 @@ const Island = memo(function Island({
       {summary ? (
         <div className="fo-island__summary-hit" onPointerDown={startMove} onDoubleClick={() => setUi({ zoomTo: island.id })}>
           <IslandSummary island={island} fog={island.fog} onAdd={(e) => { e.stopPropagation(); openFullView(island.id); }} />
-          <div className="fo-island__resize" onPointerDown={startResize} />
         </div>
       ) : (
         <>
@@ -362,7 +357,7 @@ const Island = memo(function Island({
           <div
             className="fo-island__ground"
             data-tool={tool}
-            style={{ left: ISLAND_PAD, top: ISLAND_HEAD, width: size.w - ISLAND_PAD * 2, height: size.h - ISLAND_HEAD - ISLAND_RAIL }}
+            style={{ left: content.x, top: content.y, width: content.w, height: content.h }}
             onPointerDown={onGroundPointerDown}
             onDoubleClick={onGroundDoubleClick}
           >
@@ -374,16 +369,19 @@ const Island = memo(function Island({
                 card={card}
                 selected={selectedCardId === card.id}
                 isMain={island.mainCardId === card.id}
-                onOpen={() => openCanvas(island.id)}
+                fileStatus={fileStatus}
+                tasks={tasks}
+                terminal={terminals[card.id]}
+                onOpen={() => openCanvas(island.id, card.id)}
               />
             ))}
             {marquee && <div className="fo-marquee fo-marquee--card" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           </div>
-          {!island.fog && <NodeRail island={island} cards={cards} height={size.h} terminals={terminals} tasks={tasks} />}
-          <div className="fo-island__resize" onPointerDown={startResize} />
+          {!island.fog && <NodeRail island={island} layout={layout} terminals={terminals} tasks={tasks} selectedCardId={selectedCardId} />}
         </>
       )}
-      {snapper && <SizeSnapper island={island} onClose={() => setSnapper(false)} onChoose={() => { if (forcedSize) setUi({ tagArrangement: null }); if (packed) setIslandView(island.id, 'full'); }} />}
+      <button type="button" className="fo-island__resize" onPointerDown={startResize} onClick={(e) => { if (e.detail === 0) setSnapper((open) => !open); }} aria-label="Resize island or choose a size" aria-expanded={snapper} title="Drag to resize · click for sizes" />
+      {snapper && <SizeSnapper island={island} size={size} onClose={() => setSnapper(false)} />}
     </section>
   );
 });

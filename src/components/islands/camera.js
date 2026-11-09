@@ -12,21 +12,24 @@ const cam = { x: 260, y: 160, scale: 1, world: null, stage: null, grid: null, fr
 const listeners = new Set();
 
 export function attachCamera(stage, world, initial) {
+  cancelAnimationFrame(cam.frame);
   cam.stage = stage;
   cam.world = world;
   cam.grid = stage.querySelector('.fo-desk__grid');
-  if (initial) Object.assign(cam, { x: initial.x, y: initial.y, scale: initial.scale });
+  if (initial) Object.assign(cam, { x: Number.isFinite(initial.x) ? initial.x : 0, y: Number.isFinite(initial.y) ? initial.y : 0, scale: Number.isFinite(initial.scale) ? clamp(initial.scale, MIN_SCALE, MAX_SCALE) : 1 });
   apply();
 }
 
 export function detachCamera(world) {
-  if (cam.world === world) { cam.world = null; cam.stage = null; cam.grid = null; }
+  if (cam.world !== world) return;
+  cam.world = null; cam.stage = null; cam.grid = null;
   cancelAnimationFrame(cam.frame);
   clearTimeout(cam.settle);
 }
 
 export const getCamera = () => ({ x: cam.x, y: cam.y, scale: cam.scale });
 export const getScale = () => cam.scale;
+export const stopCameraMotion = () => cancelAnimationFrame(cam.frame);
 
 export function onCamera(fn) {
   listeners.add(fn);
@@ -37,9 +40,10 @@ export function onCamera(fn) {
 const FAR_SCALE = 0.35;                // below this, the fine grid lines drop out
 
 // While moving, the world is one fixed-resolution GPU layer; once still, it redraws sharp at the new zoom.
-function apply() {
+function apply(reason = 'frame') {
   const world = cam.world;
   if (world) {
+    world.style.setProperty('--fo-scale', cam.scale);
     world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`;
     if (world.style.willChange !== 'transform') world.style.willChange = 'transform';
     clearTimeout(cam.settle);
@@ -54,7 +58,7 @@ function apply() {
     const zoom = cam.scale < FAR_SCALE ? 'far' : 'near';
     if (cam.grid.dataset.zoom !== zoom) cam.grid.dataset.zoom = zoom;
   }
-  listeners.forEach((fn) => fn(cam));
+  listeners.forEach((fn) => fn(cam, reason));
 }
 
 export function viewRect(margin = 0) {
@@ -72,9 +76,10 @@ export function setCamera(next) {
 }
 
 export function panBy(dx, dy) {
+  cancelAnimationFrame(cam.frame);
   cam.x += dx;
   cam.y += dy;
-  apply();
+  apply('navigate');
 }
 
 export function stageRect() {
@@ -92,6 +97,7 @@ export function worldToScreen(x, y) {
 }
 
 export function zoomAt(clientX, clientY, factor) {
+  cancelAnimationFrame(cam.frame);
   const rect = stageRect();
   const px = clientX - rect.left;
   const py = clientY - rect.top;
@@ -100,7 +106,7 @@ export function zoomAt(clientX, clientY, factor) {
   cam.x = px - (px - cam.x) * ratio;
   cam.y = py - (py - cam.y) * ratio;
   cam.scale = scale;
-  apply();
+  apply('navigate');
 }
 
 export function zoomBy(factor) {
@@ -108,7 +114,7 @@ export function zoomBy(factor) {
   zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
 }
 
-function animateTo(target) {
+function animateTo(target, reason = 'frame') {
   cancelAnimationFrame(cam.frame);
   const from = { x: cam.x, y: cam.y, scale: cam.scale };
   const start = performance.now();
@@ -119,20 +125,20 @@ function animateTo(target) {
     cam.x = from.x + (target.x - from.x) * e;
     cam.y = from.y + (target.y - from.y) * e;
     cam.scale = from.scale + (target.scale - from.scale) * e;
-    apply();
+    apply(reason);
     if (t < 1) cam.frame = requestAnimationFrame(step);
   };
   cam.frame = requestAnimationFrame(step);
 }
 
-export function frameRects(rects, { pad = 80, minScale = MIN_SCALE, maxScale = 1, animate = true } = {}) {
+export function frameRects(rects, { pad = 80, maxScale = 1, animate = true } = {}) {
   if (!rects.length) return;
   const rect = stageRect();
   const minX = Math.min(...rects.map((r) => r.x));
   const minY = Math.min(...rects.map((r) => r.y));
   const maxX = Math.max(...rects.map((r) => r.x + r.w));
   const maxY = Math.max(...rects.map((r) => r.y + r.h));
-  const scale = clamp(Math.min((rect.width - pad * 2) / Math.max(1, maxX - minX), (rect.height - pad * 2) / Math.max(1, maxY - minY), maxScale), Math.max(MIN_SCALE, minScale), MAX_SCALE);
+  const scale = clamp(Math.min((rect.width - pad * 2) / Math.max(1, maxX - minX), (rect.height - pad * 2) / Math.max(1, maxY - minY), maxScale), MIN_SCALE, MAX_SCALE);
   const target = {
     scale,
     x: rect.width / 2 - ((minX + maxX) / 2) * scale,
@@ -144,5 +150,5 @@ export function frameRects(rects, { pad = 80, minScale = MIN_SCALE, maxScale = 1
 
 export function centerOn(x, y) {
   const rect = stageRect();
-  animateTo({ scale: cam.scale, x: rect.width / 2 - x * cam.scale, y: rect.height / 2 - y * cam.scale });
+  animateTo({ scale: cam.scale, x: rect.width / 2 - x * cam.scale, y: rect.height / 2 - y * cam.scale }, 'navigate');
 }

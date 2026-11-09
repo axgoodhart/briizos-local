@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import logger from '../../../lib/logger';
 import { updateCardData, updateIsland } from '../store';
 import { GLYPH } from '../catalog';
-import { toFileUrl } from '../util';
+import { toFileUrl, uid } from '../util';
 
 // ==== WEBVIEW ====
 const CAPTURE_AFTER_LOAD_MS = 700;
@@ -132,6 +132,7 @@ export default function WebviewCard({ island, card }) {
     if (mode === 'url' && !address) return { ok: false };
     if (mode === 'project' && !rootPath) return { ok: false };
     const token = ++wakeTokenRef.current;
+    const activityId = uid('island-open');
     clearCaptureTimer();
     await releaseProject('the card opened a different page');
     if (!mountedRef.current || token !== wakeTokenRef.current) return;
@@ -143,7 +144,7 @@ export default function WebviewCard({ island, card }) {
         if (!window.api.islandPreviewAcquire) throw new Error('The local preview runtime is unavailable.');
         projectRequestedRef.current = true;
         if (card.data.previewMode !== 'project') updateCardData(island.id, card.id, { previewMode: 'project' });
-        const result = await window.api.islandPreviewAcquire({ cardId: card.id, rootPath, launch });
+        const result = await window.api.islandPreviewAcquire({ cardId: card.id, islandId: island.id, activityId, rootPath, launch });
         nextUrl = result?.url || '';
         if (!nextUrl) throw new Error('The local preview did not provide a page.');
       }
@@ -156,6 +157,7 @@ export default function WebviewCard({ island, card }) {
       setRuntimeUrl(nextUrl);
       openedModeRef.current = mode;
       setPhase(PHASE.LIVE);
+      logger.info('island.card', `Opened “${card.title}” in its live view.`, { islandId: island.id, cardId: card.id, activityId, url: nextUrl });
       return { ok: true, url: nextUrl };
     } catch (error) {
       if (!mountedRef.current || token !== wakeTokenRef.current) return { ok: false, error };
@@ -163,6 +165,7 @@ export default function WebviewCard({ island, card }) {
       setRuntimeUrl('');
       setPhase(PHASE.RETRY);
       logger.warn('island.card', `“${card.title}” could not open`, {
+        islandId: island.id, cardId: card.id, activityId,
         project: mode === 'project' ? rootPath : null,
         url: mode === 'url' ? address : null,
         problem: error?.message || String(error),
