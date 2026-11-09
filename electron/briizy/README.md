@@ -58,6 +58,11 @@ the helper falls back to the frontmost-largest-window heuristic.
 
 ## Editing the overlay's look
 
+The stage now opens into the **routine workshop**: choose moments on a timeline,
+pose Briizy, assign sprites and filters, rehearse event triggers, and save routines
+for the desktop assistant. See [the workshop guide](../../docs/briizy-routine-workshop.md).
+The older controls described below are under **Layout & diagnostics**.
+
 Run `npx vite` (or `npm run dev`) and open <http://localhost:5173/briizy-stage.html>
 in a browser. The page shows the real `BriizyShell` inside a frame that stands
 in for the small always-on-top window. The close-up view (default) shows that

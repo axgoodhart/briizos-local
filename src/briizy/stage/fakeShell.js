@@ -320,6 +320,10 @@ class FakeShell {
     const height = Math.round(Number(nextBounds.height)) || current.height;
     if (nextBounds.anchor === 'left' || nextBounds.anchor === 'right') this.anchor = nextBounds.anchor;
     const moving = Number.isFinite(nextBounds.x) || Number.isFinite(nextBounds.y);
+    const inset = Math.max(0, Math.min(10000, Number(nextBounds.routineInset ?? this.routineInset) || 0));
+    const previousInset = this.routineInset || 0;
+    const insetChange = inset - previousInset;
+    this.routineInset = inset;
     let x;
     let y;
     if (moving) {
@@ -328,10 +332,12 @@ class FakeShell {
       x = Math.min(Math.max(x, workArea.x - width + MIN_VISIBLE_PX), workArea.x + workArea.width - MIN_VISIBLE_PX);
       y = Math.min(Math.max(y, workArea.y - height + MIN_VISIBLE_PX), workArea.y + workArea.height - MIN_VISIBLE_PX);
     } else {
-      x = this.anchor === 'right' ? current.x + current.width - width : current.x;
-      y = current.y + current.height - height;
-      x = Math.min(Math.max(x, workArea.x), workArea.x + workArea.width - width);
-      y = Math.min(Math.max(y, workArea.y), workArea.y + workArea.height - height);
+      x = this.anchor === 'right' ? current.x + current.width - width + insetChange : current.x - insetChange;
+      y = current.y + current.height - height + insetChange;
+      if (!inset && !previousInset) {
+        x = Math.min(Math.max(x, workArea.x), workArea.x + workArea.width - width);
+        y = Math.min(Math.max(y, workArea.y), workArea.y + workArea.height - height);
+      }
     }
     this.lastBounds = { ...nextBounds };
     if (x === current.x && y === current.y && width === current.width && height === current.height) { this._changed(); return; }
@@ -369,7 +375,7 @@ class FakeShell {
   /** Same path the overlay takes when the screen changes: it picks a new drift spot. */
   nudgeDrift() {
     this._log('sim', 'resize', 'screen-change event sent to the overlay');
-    if (hasWindow) window.dispatchEvent(new Event('resize'));
+    if (hasWindow) window.dispatchEvent(new Event('briizy-drift-request'));
   }
 
   setDesktop(id) {

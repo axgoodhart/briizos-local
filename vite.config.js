@@ -1,8 +1,9 @@
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { readFile, writeFile } from 'fs/promises';
+import { readFile, writeFile, rename } from 'fs/promises';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { validateLibrary } from './src/briizy/routineModel.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -17,6 +18,26 @@ function briizyStageSave() {
     name: 'briizy-stage-save',
     apply: 'serve',
     configureServer(server) {
+      server.middlewares.use('/__briizy-stage/routines', async (req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        if (req.method !== 'POST') { res.statusCode = 405; res.end('{"error":"POST only"}'); return; }
+        try {
+          let body = '';
+          for await (const chunk of req) {
+            body += chunk;
+            if (body.length > 2000000) throw new Error('The routine library is too large. Export fewer routines at a time.');
+          }
+          const library = validateLibrary(JSON.parse(body));
+          const path = resolve(__dirname, 'src/briizy/routines.json');
+          const temporary = `${path}.writing`;
+          await writeFile(temporary, `${JSON.stringify(library, null, 2)}\n`);
+          await rename(temporary, path);
+          res.end(JSON.stringify({ saved: true }));
+        } catch (error) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ error: error.message }));
+        }
+      });
       server.middlewares.use('/__briizy-stage/layout', async (req, res) => {
         res.setHeader('Content-Type', 'application/json');
         if (req.method !== 'POST') { res.statusCode = 405; res.end('{"error":"POST only"}'); return; }

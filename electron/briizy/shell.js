@@ -223,6 +223,10 @@ class BriizyShell {
     const height = Math.round(Number(nextBounds.height)) || current.height;
     if (nextBounds.anchor === 'left' || nextBounds.anchor === 'right') this.anchor = nextBounds.anchor;
     const moving = Number.isFinite(nextBounds.x) || Number.isFinite(nextBounds.y);
+    const inset = Math.max(0, Math.min(10000, Number(nextBounds.routineInset ?? this.routineInset) || 0));
+    const previousInset = this.routineInset || 0;
+    const insetChange = inset - previousInset;
+    this.routineInset = inset;
     let x;
     let y;
     if (moving) {
@@ -234,18 +238,23 @@ class BriizyShell {
       y = Math.min(Math.max(y, workArea.y - height + minVisible), workArea.y + workArea.height - minVisible);
     } else {
       // Resize in place: avatar's bottom corner stays put, bubble grows up and outward, fully on-screen.
-      x = this.anchor === 'right' ? current.x + current.width - width : current.x;
-      y = current.y + current.height - height;
-      x = Math.min(Math.max(x, workArea.x), workArea.x + workArea.width - width);
-      y = Math.min(Math.max(y, workArea.y), workArea.y + workArea.height - height);
+      x = this.anchor === 'right' ? current.x + current.width - width + insetChange : current.x - insetChange;
+      y = current.y + current.height - height + insetChange;
+      // Reserve transparent space around the same resting point; clamping this
+      // temporary space would move Briizy permanently after every routine.
+      if (!inset && !previousInset) {
+        x = Math.min(Math.max(x, workArea.x), workArea.x + workArea.width - width);
+        y = Math.min(Math.max(y, workArea.y), workArea.y + workArea.height - height);
+      }
     }
     if (x === current.x && y === current.y && width === current.width && height === current.height) return;
     this.window.setBounds({ x, y, width, height });
     if (!moving) {
-      this._log('debug', 'The avatar window was resized to fit its speech bubble or chat box.', {
+      this._log('debug', inset ? 'The avatar window reserved transparent room for a routine while keeping its resting point.' : 'The avatar window was resized to fit its character, speech bubble, or chat box.', {
         from: { width: current.width, height: current.height },
         to: { width, height },
         anchoredSide: this.anchor,
+        routineInset: inset,
       });
     }
   }

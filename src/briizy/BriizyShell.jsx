@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import moodSheet from './assets/briizy-moods.png';
+import { useBriizyRoutines } from './useBriizyRoutines.js';
 
 /** Sprite-sheet cell order in briizy-moods.png (6 frames, left to right). */
 const AVATAR_CELLS = {
@@ -124,6 +125,8 @@ export function BriizyShell() {
   const avatarHeight = Math.round(avatarWidth * AVATAR_ASPECT_RATIO);
 
   const avatarRef = useRef(null);
+  const spriteRef = useRef(null);
+  const routine = useBriizyRoutines(spriteRef);
   const bubbleRef = useRef(null);
   const bubbleSizeRef = useRef(null);
   const interactiveRef = useRef(false);
@@ -146,7 +149,7 @@ export function BriizyShell() {
     );
 
     const onMove = (event) => {
-      const overAvatar = within(avatarRef.current?.getBoundingClientRect(), event.clientX, event.clientY);
+      const overAvatar = within(spriteRef.current?.getBoundingClientRect(), event.clientX, event.clientY);
       const overBubble = within(bubbleRef.current?.getBoundingClientRect(), event.clientX, event.clientY);
       const over = overAvatar || overBubble;
       setHovered(overAvatar);
@@ -186,6 +189,7 @@ export function BriizyShell() {
     const offSuggestion = bridge.onSuggestion((payload) => {
       setSuggestion(payload);
       setResult(null);
+      routine.fire('suggestion');
     });
     const offDismiss = bridge.onDismissSuggestion((payload) => {
       setSuggestion((current) => (!payload?.id || current?.id === payload.id ? null : current));
@@ -206,6 +210,8 @@ export function BriizyShell() {
           : current
       ));
       if (payload?.status === 'approval') setChatOpen(true);
+      if (payload?.status === 'done') routine.fire('reply');
+      if (payload?.status === 'error') routine.fire('chat-error');
     });
 
     bridge.ready();
@@ -237,8 +243,8 @@ export function BriizyShell() {
   const syncWindowBounds = useCallback(() => {
     const { width: winW, height: winH } = windowSizeFor(avatarWidth, avatarHeight, bubbleSizeRef.current, avatarRef.current);
     // Resize in place; main keeps the avatar's corner still (avatar sits right when bubble points left).
-    shell()?.updateBounds?.({ width: winW, height: winH, anchor: side === 'left' ? 'right' : 'left' });
-  }, [avatarWidth, avatarHeight, side]);
+    shell()?.updateBounds?.({ width: winW + routine.padding * 2, height: winH + routine.padding * 2, routineInset: routine.padding, anchor: side === 'left' ? 'right' : 'left' });
+  }, [avatarWidth, avatarHeight, side, routine.padding]);
 
   const drift = useCallback(() => {
     const { width: winW, height: winH } = windowSizeFor(avatarWidth, avatarHeight, bubbleSizeRef.current, avatarRef.current);
@@ -270,7 +276,7 @@ export function BriizyShell() {
     const startBob = () => {
       bob?.kill();
       gsap.set(node, { yPercent: 0 });
-      if (prefersReducedMotion()) return;
+      if (prefersReducedMotion() || routine.busy) return;
       bob = gsap.to(node, {
         yPercent: -cssNumber(node, '--briizy-bob-distance', BOB_DISTANCE_PERCENT),
         duration: cssNumber(node, '--briizy-bob-seconds', BOB_SECONDS),
@@ -293,30 +299,36 @@ export function BriizyShell() {
 
     const scheduleDrift = () => {
       driftTimer.current = window.setTimeout(() => {
-        if (!bubbleSizeRef.current && !interactiveRef.current) drift();
+        if (!routine.busyRef.current && !window.__BRIIZY_WORKSHOP__ && !bubbleSizeRef.current && !interactiveRef.current) drift();
         scheduleDrift();
       }, DRIFT_MIN_MS + Math.random() * (DRIFT_MAX_MS - DRIFT_MIN_MS));
     };
     scheduleDrift();
 
+    let previousWorkArea = getScreenWorkArea();
     const onResize = () => {
       // Screen workArea changed — re-clamp is handled in main's fitToDisplay,
       // but side may need flipping if window straddles center.
       const workArea = getScreenWorkArea();
+      if (workArea.x === previousWorkArea.x && workArea.y === previousWorkArea.y && workArea.width === previousWorkArea.width && workArea.height === previousWorkArea.height) return;
+      previousWorkArea = workArea;
       // Keep window on-screen by drifting if needed; main also clamps.
-      if (!bubbleSizeRef.current && !interactiveRef.current) drift();
+      if (!routine.busyRef.current && !window.__BRIIZY_WORKSHOP__ && !bubbleSizeRef.current && !interactiveRef.current) drift();
     };
     // Screen avail size change is not a window resize in small-window mode,
     // so listen to screen orientation if available.
     window.addEventListener('resize', onResize);
+    const requestedDrift = () => { if (!routine.busyRef.current) drift(); };
+    window.addEventListener('briizy-drift-request', requestedDrift);
     return () => {
       bob?.kill();
       gsap.killTweensOf(node);
       window.clearTimeout(driftTimer.current);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('briizy-drift-request', requestedDrift);
       window.removeEventListener(LAYOUT_CHANGE_EVENT, onLayoutChange);
     };
-  }, [drift, syncWindowBounds]);
+  }, [drift, syncWindowBounds, routine.busy]);
 
   const hasBubble = !!(suggestion || result || chatOpen);
 
@@ -377,11 +389,23 @@ export function BriizyShell() {
     shell()?.requestChat?.({ requestId, message });
   };
 
-  const effectiveAvatar = useMemo(() => {
+  const baseAvatar = useMemo(() => {
     if (result) return result.result?.ok ? 'working' : 'error';
     if (suggestion || chatOpen) return 'speaking';
     return avatar;
   }, [avatar, suggestion, result, chatOpen]);
+
+  const previousAvatar = useRef(null);
+  useEffect(() => {
+    if (previousAvatar.current !== baseAvatar) routine.fire(`sprite:${baseAvatar}`);
+    previousAvatar.current = baseAvatar;
+  }, [baseAvatar, routine.fire]);
+  const previousChatOpen = useRef(false);
+  useEffect(() => {
+    if (chatOpen && !previousChatOpen.current) routine.fire('chat-open');
+    previousChatOpen.current = chatOpen;
+  }, [chatOpen, routine.fire]);
+  const effectiveAvatar = routine.sprite || baseAvatar;
 
   const cell = AVATAR_CELLS[effectiveAvatar] ?? AVATAR_CELLS.idle;
   // A percentage background-position spreads the sheet's overflow across 0–100%, so cell n sits at n/(cells-1).
@@ -413,7 +437,7 @@ export function BriizyShell() {
       <div
         className={`briizy-avatar-wrap briizy-avatar-wrap--${side}`}
         ref={avatarRef}
-        style={{ '--briizy-w': `${avatarWidth}px`, '--briizy-h': `${avatarHeight}px` }}
+        style={{ '--briizy-w': `${avatarWidth}px`, '--briizy-h': `${avatarHeight}px`, bottom: `calc(var(--briizy-wrap-bottom) + ${routine.padding}px)`, [side === 'left' ? 'right' : 'left']: `calc(var(--briizy-wrap-side) + ${routine.padding}px)` }}
       >
         {(suggestion || result || chatOpen) && (
           <div
@@ -488,6 +512,7 @@ export function BriizyShell() {
         )}
 
         <button
+          ref={spriteRef}
           type="button"
           className={`briizy-avatar is-${effectiveAvatar}${hovered ? ' is-hovered' : ''}${swapping ? ' is-swapping' : ''}`}
           style={{
@@ -495,9 +520,13 @@ export function BriizyShell() {
             backgroundPositionX: cellOffset,
           }}
           onAnimationEnd={(event) => { if (event.animationName === 'briizy-swap') setSwapping(false); }}
-          onClick={() => setChatOpen((open) => !open)}
+          onPointerEnter={() => routine.fire('hover')}
+          onPointerLeave={() => routine.fire('leave')}
+          onClick={() => { if (!routine.fire('click') && !routine.fire('doubleclick', true)) setChatOpen((open) => !open); }}
+          onDoubleClick={() => routine.fire('doubleclick')}
           onContextMenu={(event) => {
             event.preventDefault();
+            if (routine.fire('rightclick')) return;
             shell()?.hide();
           }}
           aria-label={`briizy — ${effectiveAvatar}. Click to chat, right-click to hide.`}

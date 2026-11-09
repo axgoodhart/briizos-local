@@ -15,6 +15,7 @@ import {
 import { tweakStore } from './tweaks.js';
 import { Tweaks } from './Tweaks.jsx';
 import { DragLayer } from './DragLayer.jsx';
+import { RoutineWorkshop } from './RoutineWorkshop.jsx';
 
 // ==== VIEW ====
 const CLOSEUP_MARGIN_PX = 110; // room kept around the window in "fill" so spillover stays visible
@@ -144,7 +145,8 @@ function useCloseupCamera(win, zoom, mode, viewSize) {
 
 export function BriizyStage() {
   const snap = useSyncExternalStore(fakeShell.subscribe, fakeShell.getSnapshot);
-  const [view, setView] = useState({ mode: 'closeup', closeupZoom: 'fill', desktopZoom: 'fit', guides: true, clip: false, drag: false });
+  const [view, setView] = useState({ mode: 'closeup', closeupZoom: '2', desktopZoom: 'fit', guides: false, clip: true, drag: false });
+  const [diagnostics, setDiagnostics] = useState(false);
   const [viewSize, setViewSize] = useState({ width: 900, height: 700 });
   const [loop, setLoop] = useState(false);
   const [customSequence, setCustomSequence] = useState('idle 800, thinking 1200, speaking 2000, idle 0');
@@ -209,7 +211,7 @@ export function BriizyStage() {
   };
 
   return (
-    <div className="stage">
+    <div className="stage is-workshop">
       <section className={`stage-view${closeup ? ' is-closeup' : ' is-desktop'}`} ref={viewRef}>
         <div className="stage-viewbar">
           <Btn active={closeup} onClick={() => setView((v) => ({ ...v, mode: 'closeup' }))}>close-up</Btn>
@@ -222,7 +224,7 @@ export function BriizyStage() {
           <span className="stage-viewbar__gap" />
           <Btn active={view.guides} onClick={() => setView((v) => ({ ...v, guides: !v.guides }))} title="Outline and name each box">guides</Btn>
           <Btn active={view.clip} onClick={() => setView((v) => ({ ...v, clip: !v.clip }))} title="Cut off anything outside the window, as the real window does">clip</Btn>
-          {closeup && <Btn active={view.drag} onClick={() => setView((v) => ({ ...v, drag: !v.drag }))} title="Drag the boxes to move them; Briizy's own clicks are off meanwhile">drag boxes</Btn>}
+          {closeup && diagnostics && <Btn active={view.drag} onClick={() => setView((v) => ({ ...v, drag: !v.drag }))} title="Drag the boxes to move them; Briizy's own clicks are off meanwhile">drag boxes</Btn>}
           {!closeup && (
             <>
               <span className="stage-viewbar__gap" />
@@ -278,7 +280,8 @@ export function BriizyStage() {
         )}
       </section>
 
-      <aside className="stage-panel">
+      <RoutineWorkshop zoom={zoom} diagnostics={diagnostics} onDiagnostics={() => { setDiagnostics(value => !value); setView(value => ({ ...value, drag: false })); }} />
+      <aside className="stage-panel" hidden={!diagnostics}>
         <div className="stage-panel__scroll">
           <dl className="stage-readout">
             <dt>window</dt><dd>{win ? `${win.width} × ${win.height} · ${placeInWords(win, workArea)}` : 'none'}{snap.visible ? '' : ' · hidden'}</dd>
