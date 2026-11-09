@@ -52,8 +52,37 @@ the helper falls back to the frontmost-largest-window heuristic.
 | `electron/briizy/assistants/*` | the six assistants; `base.js` is the only path to a model |
 | `electron/briizy/shell.js` | the overlay window and menu-bar item |
 | `src/briizy/*` | the overlay renderer (separate Vite entry, `briizy.html`) |
+| `src/briizy/stage/*`, `briizy-stage.html` | dev-only stage: the real overlay inside a fake desktop window, with buttons for every event (see below) |
 | `src/components/notefalls/*` | capture UI, search, session cards, settings |
 | `electron/local-data/schema/009_rewind.sql`, `010_briizy.sql` | the schema |
+
+## Editing the overlay's look
+
+Run `npx vite` (or `npm run dev`) and open <http://localhost:5173/briizy-stage.html>
+in a browser. The page shows the real `BriizyShell` inside a frame that stands
+in for the small always-on-top window. The close-up view (default) shows that
+window large, with anything spilling outside it still visible and a table of
+where each box (wrap, avatar, bubble, tip) sits relative to the window; the
+desktop view shows it on a scaled Mac screen for drift and placement. The frame
+moves and resizes with the same maths as `shell.js`. Edits to
+`src/briizy/BriizyShell.jsx` and `src/briizy/briizy.css` reload in place.
+
+Every layout number lives in the `BRIIZY LAYOUT` block at the top of
+`briizy.css` (window padding, wrap offsets, avatar size and nudge, hover scale,
+sprite-swap blink, bob distance and speed, bubble and tip rise/overlap/width).
+`BriizyShell` reads the ones it needs for window sizing and the bob from the
+computed style, so they stay one source. The stage's "layout" group has a slider
+per line; "drag boxes" lets you move the wrap, avatar, bubble and tip on the
+picture; "save to briizy.css" writes the values onto their lines through a
+dev-server route (`briizyStageSave` in `vite.config.js`; `apply: 'serve'`, so it
+never exists in a build). Changing a value fires `briizy-layout-change` on the
+window, which `BriizyShell` listens for to re-size the window and restart the bob.
+
+The panel also sends every event main can send (capture status, avatar state
+and size, sprite sequences, each kind of suggestion, focus tint, quick-chat
+replies) and logs every call the overlay makes back (click-through toggles,
+resize requests, accept/dismiss, open in app). `src/briizy/stage/fakeShell.js`
+is the stand-in for `shell.js`; keep its copied constants in step if those change.
 
 ## Tests
 

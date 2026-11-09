@@ -6,6 +6,25 @@
  * the window is click-through except while the renderer's hit test says
  * otherwise. */
 
+/* ==== BRIIZY LAYOUT ==== tune live on /briizy-stage.html; its "save to briizy.css" writes back here */
+:root {
+  --briizy-window-padding: 24px; /* room the window keeps around the avatar (BriizyShell reads it) */
+  --briizy-wrap-bottom: 24px;    /* wrap: up from the window's bottom edge */
+  --briizy-wrap-side: 24px;      /* wrap: in from the edge the avatar hugs */
+  --briizy-avatar-size: 80%;     /* avatar: how much of the wrap it fills */
+  --briizy-avatar-x: 0px;        /* avatar: nudge right inside the wrap */
+  --briizy-avatar-y: 0px;        /* avatar: nudge down inside the wrap */
+  --briizy-hover-scale: 1.06;    /* avatar: size on hover */
+  --briizy-swap: 180ms;          /* avatar: blink when the sprite changes; 0ms = instant */
+  --briizy-bob-distance: 3.5;    /* bob: rises this % of the wrap's height (BriizyShell reads it) */
+  --briizy-bob-seconds: 2.4;     /* bob: seconds per rise (BriizyShell reads it) */
+  --briizy-bubble-rise: 62%;     /* bubble: its bottom sits this far up the wrap (BriizyShell reads it) */
+  --briizy-bubble-overlap: 12px; /* bubble: reaches over the wrap sideways by this much */
+  --briizy-bubble-width: 296px;  /* bubble: width */
+  --briizy-tip-rise: 58%;        /* tip: its bottom sits this far up the wrap */
+  --briizy-tip-overlap: 16px;    /* tip: reaches over the wrap sideways by this much */
+}
+
 .briizy-stage {
   position: fixed;
   inset: 0;
@@ -14,50 +33,34 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* The wrapper is now anchored inside the small pet window (like OpenPets'
-   PetHostView). Drift moves the window itself via shell.updateBounds, so the
-   wrapper stays at a fixed inset and only bobs. Side modifiers keep the bubble
-   inside the window. */
+/* The wrap sits inside the small pet window; drift moves the window itself, so the wrap only bobs. */
 .briizy-avatar-wrap {
   position: absolute;
-bottom: 24px;
+  bottom: var(--briizy-wrap-bottom);
+  top: auto;
   width: var(--briizy-w, 116px);
   height: var(--briizy-h, 175px);
   pointer-events: none;
   will-change: transform;
-  display:flex;
+  display: flex;
 }
-.briizy-avatar-wrap--left {
-  right: 24px;
-  left: auto;
-  top: auto;
-}
-.briizy-avatar-wrap--right {
-  left: 24px;
-  right: auto;
-  top: auto;
-}
-.briizy-avatar-wrap--left.briizy-avatar-wrap,
-.briizy-avatar-wrap--right.briizy-avatar-wrap {
-  /* ensure bottom anchoring wins over legacy top:0 */
-  top: auto;
-}
+.briizy-avatar-wrap--left { right: var(--briizy-wrap-side); left: auto; } /* bubble on the left, avatar hugs the right edge */
+.briizy-avatar-wrap--right { left: var(--briizy-wrap-side); right: auto; }
 
 /* ── Avatar ─────────────────────────────────────────────────────────── */
 
 .briizy-avatar {
   appearance: none;
   position: absolute;
-  inset: 0;
-  width: 80%;
-  height: 80%;
+  left: var(--briizy-avatar-x);
+  top: var(--briizy-avatar-y);
+  width: var(--briizy-avatar-size);
+  height: var(--briizy-avatar-size);
   padding: 0;
   border: 0;
   background-color: transparent;
   background-repeat: no-repeat;
-  /* 6-cell horizontal sheet: the image is six element-widths wide, so shifting
-     background-position-x by -100% per cell lands exactly on each frame. */
-  background-size: 600% 100%;
+  background-size: 600% 100%; /* 6-cell strip; BriizyShell sets background-position-x to cell/5 × 100% */
   background-position-y: 0;
   pointer-events: auto;
   cursor: pointer;
@@ -66,9 +69,17 @@ bottom: 24px;
 }
 
 .briizy-avatar.is-hovered {
-  transform: scale(1.06);
+  transform: scale(var(--briizy-hover-scale));
   filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.45))
     drop-shadow(0 0 14px rgba(111, 208, 255, 0.35));
+}
+
+/* A short blink covers the sprite swap; BriizyShell adds the class whenever the cell changes. */
+.briizy-avatar.is-swapping { animation: briizy-swap var(--briizy-swap) ease-out; }
+@keyframes briizy-swap {
+  0% { opacity: 1; }
+  45% { opacity: 0.25; transform: scale(0.96); }
+  100% { opacity: 1; }
 }
 
 /* A soft glow keyed to state, so briizy reads at a glance without a bubble. */
@@ -94,9 +105,9 @@ bottom: 24px;
 
 .briizy-bubble {
   position: absolute;
-  bottom: 62%;
-  width: 296px;
-  max-width: 296px;
+  bottom: var(--briizy-bubble-rise);
+  width: var(--briizy-bubble-width);
+  max-width: var(--briizy-bubble-width);
   padding: 14px 16px;
   border-radius: 16px;
   background: rgba(10, 16, 30, 0.92);
@@ -108,8 +119,8 @@ bottom: 24px;
   animation: briizy-bubble-in 0.22s ease-out;
 }
 
-.briizy-bubble--left { right: calc(100% - 12px); }
-.briizy-bubble--right { left: calc(100% - 12px); }
+.briizy-bubble--left { right: calc(100% - var(--briizy-bubble-overlap)); }
+.briizy-bubble--right { left: calc(100% - var(--briizy-bubble-overlap)); }
 
 /* The tail — a rotated square tucked under the bubble's edge. */
 .briizy-bubble::after {
@@ -247,7 +258,7 @@ bottom: 24px;
 
 .briizy-tip {
   position: absolute;
-  bottom: 58%;
+  bottom: var(--briizy-tip-rise);
   padding: 5px 10px;
   border-radius: 999px;
   background: rgba(10, 16, 30, 0.88);
@@ -258,12 +269,13 @@ bottom: 24px;
   pointer-events: none;
   animation: briizy-bubble-in 0.16s ease-out;
 }
-.briizy-tip--left { right: calc(100% - 16px); }
-.briizy-tip--right { left: calc(100% - 16px); }
+.briizy-tip--left { right: calc(100% - var(--briizy-tip-overlap)); }
+.briizy-tip--right { left: calc(100% - var(--briizy-tip-overlap)); }
 
 /* Honour the system setting: no bob, no drift easing, no bubble entrance. */
 @media (prefers-reduced-motion: reduce) {
   .briizy-avatar,
+  .briizy-avatar.is-swapping,
   .briizy-bubble,
   .briizy-tip {
     animation: none;

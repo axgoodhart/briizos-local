@@ -27,6 +27,7 @@ const AVATAR_CELLS = {
   sleeping: 4,
   speaking: 5,
 };
+const AVATAR_CELL_COUNT = Object.keys(AVATAR_CELLS).length;
 
 const DEFAULT_AVATAR_SIZE_PX = 70;
 const AVATAR_SIZE_MIN_PX = 48;
@@ -46,11 +47,23 @@ const BUBBLE_TTL_MS = { high: 60000, normal: 30000, low: 18000 };
 const DRIFT_MIN_MS = 22000;
 const DRIFT_MAX_MS = 48000;
 const EDGE_MARGIN = 28;
-const WINDOW_PADDING_PX = 24;
 const BUBBLE_WIDTH_PX = 296;
-const BUBBLE_RISE_RATIO = 0.62; // bubble bottom sits at 62% of the avatar's height (.briizy-bubble bottom)
+// Fallbacks for the BRIIZY LAYOUT block in briizy.css, which is the real source.
+const WINDOW_PADDING_PX = 24;
+const BUBBLE_RISE_PERCENT = 62;
+const BOB_DISTANCE_PERCENT = 3.5;
+const BOB_SECONDS = 2.4;
+/** The stage fires this on the window after changing a layout value; the bob restarts and the window re-sizes. */
+export const LAYOUT_CHANGE_EVENT = 'briizy-layout-change';
 
 const shell = () => (typeof window !== 'undefined' ? window.briizy?.shell : null);
+
+/** A number from the BRIIZY LAYOUT block, read where `node` sits so the stage's overrides count. */
+function cssNumber(node, name, fallback) {
+  if (!node) return fallback;
+  const value = parseFloat(getComputedStyle(node).getPropertyValue(name));
+  return Number.isFinite(value) ? value : fallback;
+}
 
 function getScreenWorkArea() {
   // In the small pet window, window.innerWidth is the window size, not the
@@ -73,16 +86,18 @@ function getScreenWorkArea() {
 }
 
 /** Window size from the measured bubble, so any bubble content (chat, long replies) fits. */
-function windowSizeFor(avatarW, avatarH, bubble) {
+function windowSizeFor(avatarW, avatarH, bubble, node) {
+  const pad = cssNumber(node, '--briizy-window-padding', WINDOW_PADDING_PX);
   if (bubble) {
+    const rise = cssNumber(node, '--briizy-bubble-rise', BUBBLE_RISE_PERCENT) / 100;
     return {
-      width: avatarW + Math.max(BUBBLE_WIDTH_PX, bubble.width) + WINDOW_PADDING_PX * 2 + 12,
-      height: Math.ceil(Math.max(avatarH, avatarH * BUBBLE_RISE_RATIO + bubble.height)) + WINDOW_PADDING_PX * 2,
+      width: avatarW + Math.max(BUBBLE_WIDTH_PX, bubble.width) + pad * 2 + 12,
+      height: Math.ceil(Math.max(avatarH, avatarH * rise + bubble.height)) + pad * 2,
     };
   }
   return {
-    width: avatarW + WINDOW_PADDING_PX * 2,
-    height: avatarH + WINDOW_PADDING_PX * 2,
+    width: avatarW + pad * 2,
+    height: avatarH + pad * 2,
   };
 }
 
@@ -220,13 +235,13 @@ export function BriizyShell() {
   // anchored inside the window (bottom padding) and only bobs.
 
   const syncWindowBounds = useCallback(() => {
-    const { width: winW, height: winH } = windowSizeFor(avatarWidth, avatarHeight, bubbleSizeRef.current);
+    const { width: winW, height: winH } = windowSizeFor(avatarWidth, avatarHeight, bubbleSizeRef.current, avatarRef.current);
     // Resize in place; main keeps the avatar's corner still (avatar sits right when bubble points left).
     shell()?.updateBounds?.({ width: winW, height: winH, anchor: side === 'left' ? 'right' : 'left' });
   }, [avatarWidth, avatarHeight, side]);
 
   const drift = useCallback(() => {
-    const { width: winW, height: winH } = windowSizeFor(avatarWidth, avatarHeight, bubbleSizeRef.current);
+    const { width: winW, height: winH } = windowSizeFor(avatarWidth, avatarHeight, bubbleSizeRef.current, avatarRef.current);
     const workArea = getScreenWorkArea();
     const maxX = workArea.x + workArea.width - winW - EDGE_MARGIN;
     const maxY = workArea.y + workArea.height - winH - EDGE_MARGIN;
@@ -252,17 +267,29 @@ export function BriizyShell() {
 
     // Initial window already parked bottom-right by main. Just start bob.
     let bob = null;
-    if (!prefersReducedMotion()) {
+    const startBob = () => {
+      bob?.kill();
+      gsap.set(node, { yPercent: 0 });
+      if (prefersReducedMotion()) return;
       bob = gsap.to(node, {
-        yPercent: -3.5,
-        duration: 2.4,
+        yPercent: -cssNumber(node, '--briizy-bob-distance', BOB_DISTANCE_PERCENT),
+        duration: cssNumber(node, '--briizy-bob-seconds', BOB_SECONDS),
         repeat: -1,
         yoyo: true,
         ease: 'sine.inOut',
       });
-    }
+    };
+    startBob();
 
     syncWindowBounds();
+
+    // The stage changed a layout value: pick up the new numbers without a reload.
+    const onLayoutChange = (event) => {
+      if (event.detail?.side === 'left' || event.detail?.side === 'right') setSide(event.detail.side);
+      if (!event.detail?.name || event.detail.name.startsWith('--briizy-bob')) startBob();
+      syncWindowBounds();
+    };
+    window.addEventListener(LAYOUT_CHANGE_EVENT, onLayoutChange);
 
     const scheduleDrift = () => {
       driftTimer.current = window.setTimeout(() => {
@@ -287,6 +314,7 @@ export function BriizyShell() {
       gsap.killTweensOf(node);
       window.clearTimeout(driftTimer.current);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener(LAYOUT_CHANGE_EVENT, onLayoutChange);
     };
   }, [drift, syncWindowBounds]);
 
@@ -356,6 +384,17 @@ export function BriizyShell() {
   }, [avatar, suggestion, result, chatOpen]);
 
   const cell = AVATAR_CELLS[effectiveAvatar] ?? AVATAR_CELLS.idle;
+  // A percentage background-position spreads the sheet's overflow across 0–100%, so cell n sits at n/(cells-1).
+  const cellOffset = `${(cell / (AVATAR_CELL_COUNT - 1)) * 100}%`;
+
+  // Blink over the sprite swap (.briizy-avatar.is-swapping, length from --briizy-swap).
+  const [swapping, setSwapping] = useState(false);
+  const lastCellRef = useRef(cell);
+  useEffect(() => {
+    if (lastCellRef.current === cell) return;
+    lastCellRef.current = cell;
+    setSwapping(true);
+  }, [cell]);
   const statusLine = status ? describeStatus(status) : '';
 
   return (
@@ -450,11 +489,12 @@ export function BriizyShell() {
 
         <button
           type="button"
-          className={`briizy-avatar is-${effectiveAvatar}${hovered ? ' is-hovered' : ''}`}
+          className={`briizy-avatar is-${effectiveAvatar}${hovered ? ' is-hovered' : ''}${swapping ? ' is-swapping' : ''}`}
           style={{
             backgroundImage: `url(${moodSheet})`,
-            backgroundPositionX: `${cell * -100}%`,
+            backgroundPositionX: cellOffset,
           }}
+          onAnimationEnd={(event) => { if (event.animationName === 'briizy-swap') setSwapping(false); }}
           onClick={() => setChatOpen((open) => !open)}
           onContextMenu={(event) => {
             event.preventDefault();
