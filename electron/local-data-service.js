@@ -5,7 +5,7 @@ const path = require('path');
 const { EventEmitter } = require('events');
 const Database = require('better-sqlite3');
 const v = require('./local-data/validation');
-const { ISLAND_MAX_PROJECTS, ISLAND_MAX_FILES_PER_PROJECT, ISLAND_MAX_CHANGES, ISLAND_MAX_DESKS, ISLAND_MAX_TEMPLATES } = require('./local-data/limits');
+const { ISLAND_MAX_PROJECTS, ISLAND_MAX_FILES_PER_PROJECT, ISLAND_MAX_CHANGES, ISLAND_MAX_DESKS, ISLAND_MAX_TEMPLATES, TASK_FOCUS_GROUP_MAX } = require('./local-data/limits');
 const { BUILT_IN_MODELS, CATALOG_PROFILE_PREFIXES, adapterFor } = require('./built-in-models');
 const KEYED_PROVIDERS = ['openai', 'claude', 'gemini']; // Ollama needs an address, not a key
 const { validateThemeLibrary } = require('./theme-library-validation');
@@ -16,6 +16,17 @@ const TASK_STATUSES = [
   'deferred', 'completed', 'cancelled', 'blocked',
 ];
 const TASK_PRIORITIES = ['low', 'normal', 'medium', 'high', 'urgent'];
+const TASK_PANEL_VIEWS = ['everything', 'focus', 'today'];
+
+// ==== FOCUS GROUPS ====
+const FOCUS_GROUP_SOURCES = ['ai', 'manual', 'fallback']; // who placed the task
+const FOCUS_GROUP_NAME_MAX = 60;
+const DEFAULT_FOCUS_GROUPS = [
+  { name: 'Personal', color: '#8b7ad9' },
+  { name: 'Work', color: '#e0a352' },
+  { name: 'More', color: '#8a8f98', fallback: true }, // receives tasks the AI cannot place
+];
+
 const ORGANIZER_TYPES = ['note', 'project', 'event', 'timer'];
 const CONTINUITY_DOMAINS = new Set(['tasks', 'organizer', 'retainedText']);
 const SETTING_KEYS = new Set([
@@ -47,6 +58,8 @@ const SETTING_KEYS = new Set([
   'widgetbar',
   'ollama_host',
   'model_quirks',
+  'chat_model_preferences',
+  'tasks_panel_view',
 ]);
 const SHELL_MODES = ['grid', 'windowed', 'hybrid'];
 const AMBIENT_WINDOW_FIELDS = ['id', 'app', 'title', 'x', 'y', 'width', 'height', 'z', 'minimized', 'closed', 'filled', 'prevBounds'];
@@ -226,6 +239,7 @@ class LocalDataService extends EventEmitter {
     try {
       this._runMigrations();
       this._ensureDeviceIdentity();
+      this._ensureDefaultFocusGroups();
       this.closeAbandonedAiTurns();
       const status = this.getStatus();
       const availableRecordTables = this.db.prepare(`
@@ -315,6 +329,25 @@ class LocalDataService extends EventEmitter {
     `).run(id(), os.hostname() || 'briizOS Mac', timestamp, timestamp);
   }
 
+  _ensureDefaultFocusGroups() {
+    if (this.db.prepare('SELECT 1 FROM task_focus_groups LIMIT 1').get()) return;
+    const timestamp = now();
+    const insert = this.db.prepare(`
+      INSERT INTO task_focus_groups (id, name, color, position, visible, is_fallback, created_at, updated_at, revision)
+      VALUES (?, ?, ?, ?, 1, ?, ?, ?, 1)
+    `);
+    this.db.transaction(() => {
+      DEFAULT_FOCUS_GROUPS.forEach((group, index) => {
+        insert.run(id(), group.name, group.color, index, group.fallback ? 1 : 0, timestamp, timestamp);
+      });
+    })();
+    const names = DEFAULT_FOCUS_GROUPS.map((group) => group.name);
+    this.logger?.info?.('tasks.focus', `The starting focus groups were created for the Tasks panel: ${names.join(', ')}. Each one can be renamed or recoloured, and more can be added, from the Focus Groups list.`, {
+      groups: names,
+      receivesUnsortedTasks: DEFAULT_FOCUS_GROUPS.find((group) => group.fallback).name,
+    });
+  }
+
   getStatus() {
     this._assertReady();
     const generation = this.db.prepare("SELECT value FROM app_meta WHERE key = 'storage_generation'").get();
@@ -348,7 +381,22 @@ class LocalDataService extends EventEmitter {
     if (!SETTING_KEYS.has(key)) v.fail('INVALID_INPUT', 'Unsupported setting key');
     if (key === 'ui_theme') return v.identifier(value, key);
     if (key === 'shell_mode') return v.oneOf(value, key, SHELL_MODES);
+    if (key === 'tasks_panel_view') {
+      v.object(value, key, ['view', 'enlargedGroupId']);
+      return {
+        view: v.oneOf(value.view, `${key}.view`, TASK_PANEL_VIEWS),
+        enlargedGroupId: v.identifier(value.enlargedGroupId, `${key}.enlargedGroupId`, { nullable: true }),
+      };
+    }
     if (key === 'ollama_host') return v.string(value, key, { required: true, max: 200 });
+    if (key === 'chat_model_preferences') {
+      v.object(value, key, ['models', 'shared', 'templates']);
+      if (!value.models || typeof value.models !== 'object' || Array.isArray(value.models)
+        || (value.shared != null && typeof value.shared !== 'object') || !Array.isArray(value.templates)) {
+        v.fail('INVALID_INPUT', 'Invalid chat model preferences');
+      }
+      return value;
+    }
     if (key === 'model_quirks') {
       if (!value || typeof value !== 'object' || Array.isArray(value)) v.fail('INVALID_INPUT', 'model_quirks must be an object');
       return value;
@@ -1246,7 +1294,7 @@ class LocalDataService extends EventEmitter {
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     return this.db.prepare(`
       SELECT id, project_id, island_project_id, source_key, title, description, status, priority, due_at, automated,
-             created_at, updated_at, revision, deleted_at
+             focus_group_id, focus_group_source, created_at, updated_at, revision, deleted_at
       FROM tasks ${where}
       ORDER BY created_at DESC LIMIT ?
     `).all(...params, limit).map((row) => toBooleanRow(row, ['automated']));
@@ -1261,7 +1309,7 @@ class LocalDataService extends EventEmitter {
     taskId = v.identifier(taskId, 'taskId');
     const task = this.db.prepare(`
       SELECT id, project_id, island_project_id, source_key, title, description, status, priority, due_at, automated,
-             created_at, updated_at, revision, deleted_at
+             focus_group_id, focus_group_source, created_at, updated_at, revision, deleted_at
       FROM tasks WHERE id = ? AND deleted_at IS NULL
     `).get(taskId);
     return task ? this._decorateTask(toBooleanRow(task, ['automated'])) : null;
@@ -1306,6 +1354,7 @@ class LocalDataService extends EventEmitter {
   createTask(input) {
     v.object(input, 'task', [
       'projectId', 'islandProjectId', 'sourceKey', 'title', 'description', 'status', 'priority', 'dueAt', 'automated',
+      'focusGroupId',
     ]);
     const row = {
       id: id(),
@@ -1321,15 +1370,16 @@ class LocalDataService extends EventEmitter {
       priority: v.optional(input.priority, (value) => v.oneOf(value, 'priority', TASK_PRIORITIES)) ?? 'normal',
       dueAt: v.optional(input.dueAt, (value) => v.integer(value, 'dueAt', { nullable: true, min: 0 })) ?? null,
       automated: v.optional(input.automated, (value) => v.boolean(value, 'automated')) ?? false,
+      focusGroupId: v.optional(input.focusGroupId, (value) => this._normalizeFocusGroupId(value, { nullable: true })) ?? null,
     };
     return this._write('tasks', (timestamp) => {
       this.db.prepare(`
         INSERT INTO tasks (
           id, project_id, island_project_id, source_key, title, description, status, priority, due_at, automated,
-          created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+          focus_group_id, focus_group_source, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
       `).run(row.id, row.projectId, row.islandProjectId, row.sourceKey, row.title, row.description, row.status, row.priority,
-        row.dueAt, row.automated ? 1 : 0, timestamp, timestamp);
+        row.dueAt, row.automated ? 1 : 0, row.focusGroupId, row.focusGroupId ? 'manual' : null, timestamp, timestamp);
       return { row: toBooleanRow(this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(row.id), ['automated']) };
     });
   }
@@ -1368,6 +1418,157 @@ class LocalDataService extends EventEmitter {
       return {
         row: toBooleanRow(this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId), ['automated']),
       };
+    });
+  }
+
+  // ==== FOCUS GROUPS ====
+
+  listTaskFocusGroups() {
+    this._assertReady();
+    return this.db.prepare(`
+      SELECT id, name, color, position, visible, is_fallback, created_at, updated_at, revision
+      FROM task_focus_groups WHERE deleted_at IS NULL ORDER BY position, created_at
+    `).all().map((row) => toBooleanRow(row, ['visible', 'is_fallback']));
+  }
+
+  _focusGroupRow(groupId) {
+    return toBooleanRow(
+      this.db.prepare('SELECT * FROM task_focus_groups WHERE id = ?').get(groupId),
+      ['visible', 'is_fallback'],
+    );
+  }
+
+  _fallbackFocusGroup() {
+    return this.db.prepare(`
+      SELECT id, name FROM task_focus_groups WHERE is_fallback = 1 AND deleted_at IS NULL
+    `).get();
+  }
+
+  _focusGroupName(value) {
+    return v.string(value, 'name', { required: true, max: FOCUS_GROUP_NAME_MAX }).trim();
+  }
+
+  _focusGroupColor(value) {
+    const color = v.string(value, 'color', { required: true, max: 7 });
+    if (!/^#[0-9a-f]{6}$/i.test(color)) v.fail('INVALID_INPUT', 'color must look like #rrggbb');
+    return color.toLowerCase();
+  }
+
+  createTaskFocusGroup(input) {
+    v.object(input, 'focus group', ['name', 'color']);
+    const name = this._focusGroupName(input.name);
+    const color = this._focusGroupColor(input.color);
+    return this._write('focusGroups', (timestamp) => {
+      const { count, next } = this.db.prepare(`
+        SELECT COUNT(*) AS count, COALESCE(MAX(position) + 1, 0) AS next
+        FROM task_focus_groups WHERE deleted_at IS NULL
+      `).get();
+      if (count >= TASK_FOCUS_GROUP_MAX) {
+        v.fail('INVALID_INPUT', `There can be at most ${TASK_FOCUS_GROUP_MAX} focus groups`);
+      }
+      const groupId = id();
+      this.db.prepare(`
+        INSERT INTO task_focus_groups (id, name, color, position, visible, is_fallback, created_at, updated_at, revision)
+        VALUES (?, ?, ?, ?, 1, 0, ?, ?, 1)
+      `).run(groupId, name, color, next, timestamp, timestamp);
+      return { row: this._focusGroupRow(groupId) };
+    });
+  }
+
+  updateTaskFocusGroup(groupId, expectedRevision, patch) {
+    v.object(patch, 'focus group patch', ['name', 'color', 'visible', 'position']);
+    const columnMap = {
+      name: ['name', (value) => this._focusGroupName(value)],
+      color: ['color', (value) => this._focusGroupColor(value)],
+      visible: ['visible', (value) => (v.boolean(value, 'visible') ? 1 : 0)],
+      position: ['position', (value) => v.integer(value, 'position', { min: 0 })],
+    };
+    return this._updateRow(
+      'focusGroups', 'task_focus_groups', groupId, expectedRevision, patch, columnMap, ['visible', 'is_fallback'],
+    );
+  }
+
+  // Tasks in a deleted group move to the fallback group.
+  archiveTaskFocusGroup(groupId, expectedRevision) {
+    groupId = v.identifier(groupId, 'groupId');
+    expectedRevision = v.integer(expectedRevision, 'expectedRevision', { min: 1 });
+    return this._writeDomains(['focusGroups', 'tasks'], (timestamp) => {
+      this._requireCurrent('task_focus_groups', groupId, expectedRevision);
+      const fallback = this._fallbackFocusGroup();
+      if (fallback.id === groupId) {
+        v.fail('INVALID_STATE', `“${fallback.name}” receives tasks the AI cannot place, so it cannot be deleted`);
+      }
+      const movedTasks = this.db.prepare(`
+        UPDATE tasks SET focus_group_id = ?, focus_group_source = 'fallback'
+        WHERE focus_group_id = ? AND deleted_at IS NULL
+      `).run(fallback.id, groupId).changes;
+      this.db.prepare(`
+        UPDATE task_focus_groups SET deleted_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?
+      `).run(timestamp, timestamp, groupId);
+      return { row: this._focusGroupRow(groupId), movedTasks, fallbackGroupId: fallback.id };
+    });
+  }
+
+  // Placement is not an edit: revision and updated_at stay, so held copies and automation keys remain valid.
+  setTaskFocusGroup(taskId, focusGroupId) {
+    this._assertReady();
+    taskId = v.identifier(taskId, 'taskId');
+    focusGroupId = this._normalizeFocusGroupId(focusGroupId);
+    return this._write('tasks', () => {
+      const changed = this.db.prepare(`
+        UPDATE tasks SET focus_group_id = ?, focus_group_source = 'manual' WHERE id = ? AND deleted_at IS NULL
+      `).run(focusGroupId, taskId).changes;
+      if (!changed) v.fail('NOT_FOUND', 'The task does not exist');
+      return { row: toBooleanRow(this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId), ['automated']) };
+    });
+  }
+
+  listUnsortedTasks(limit = 40) {
+    this._assertReady();
+    limit = v.integer(limit, 'limit', { min: 1, max: 200 });
+    const steps = this.db.prepare(`
+      SELECT title FROM task_steps WHERE task_id = ? AND deleted_at IS NULL ORDER BY position, created_at LIMIT 8
+    `);
+    return this.db.prepare(`
+      SELECT id, title, description FROM tasks
+      WHERE focus_group_id IS NULL AND deleted_at IS NULL ORDER BY created_at LIMIT ?
+    `).all(limit).map((task) => ({ ...task, steps: steps.all(task.id).map((step) => step.title) }));
+  }
+
+  // Fills only tasks still waiting, so a group picked by hand meanwhile wins.
+  assignTaskFocusGroups(assignments) {
+    if (!Array.isArray(assignments) || !assignments.length || assignments.length > 200) {
+      v.fail('INVALID_INPUT', 'assignments must be a list of 1 to 200 tasks');
+    }
+    const rows = assignments.map((entry, index) => {
+      const label = `assignments[${index}]`;
+      v.object(entry, label, ['taskId', 'focusGroupId', 'source']);
+      return {
+        taskId: v.identifier(entry.taskId, `${label}.taskId`),
+        focusGroupId: v.identifier(entry.focusGroupId, `${label}.focusGroupId`),
+        source: v.oneOf(entry.source, `${label}.source`, FOCUS_GROUP_SOURCES),
+      };
+    });
+    return this._write('tasks', () => {
+      const fallback = this._fallbackFocusGroup();
+      const active = new Set(
+        this.db.prepare('SELECT id FROM task_focus_groups WHERE deleted_at IS NULL').all().map((group) => group.id),
+      );
+      const update = this.db.prepare(`
+        UPDATE tasks SET focus_group_id = ?, focus_group_source = ?
+        WHERE id = ? AND focus_group_id IS NULL AND deleted_at IS NULL
+      `);
+      const placed = [];
+      rows.forEach((row) => {
+        const known = active.has(row.focusGroupId); // the group may have been deleted while the AI was answering
+        const applied = {
+          taskId: row.taskId,
+          focusGroupId: known ? row.focusGroupId : fallback.id,
+          source: known ? row.source : 'fallback',
+        };
+        if (update.run(applied.focusGroupId, applied.source, applied.taskId).changes === 1) placed.push(applied);
+      });
+      return { placed };
     });
   }
 
@@ -4267,6 +4468,14 @@ class LocalDataService extends EventEmitter {
     `).get(projectId);
     if (!project) v.fail('INVALID_RELATION', 'islandProjectId must refer to an active Island project');
     return projectId;
+  }
+
+  _normalizeFocusGroupId(value, { nullable = false } = {}) {
+    const groupId = v.identifier(value, 'focusGroupId', { nullable });
+    if (groupId == null) return null;
+    const group = this.db.prepare('SELECT id FROM task_focus_groups WHERE id = ? AND deleted_at IS NULL').get(groupId);
+    if (!group) v.fail('INVALID_RELATION', 'focusGroupId must refer to an existing focus group');
+    return groupId;
   }
 
   _normalizeDate(value, label = 'date') {

@@ -24,6 +24,7 @@ const {
   ALL_TOOLS,
   setLocalDataService: setToolsLocalDataService,
 } = require('./tools');
+const { localToolEnabled } = require('./chat-config');
 const { ThreadState } = require('./state');
 const {
   createChatModel,
@@ -199,6 +200,7 @@ function agentKey(opts) {
     opts.topP ?? '',
     opts.maxTokens ?? '',
     opts.reasoningEffort || '',
+    opts.chatConfig ? crypto.createHash('sha256').update(JSON.stringify(opts.chatConfig)).digest('hex') : '',
     !!opts.planMode,
     !!opts.subagentEnabled,
     opts.maxConcurrentSubagents || 3,
@@ -217,6 +219,7 @@ function getOrBuildAgent({
   topP,
   maxTokens,
   reasoningEffort,
+  chatConfig,
   planMode,
   subagentEnabled,
   maxConcurrentSubagents,
@@ -233,6 +236,7 @@ function getOrBuildAgent({
     topP,
     maxTokens,
     reasoningEffort,
+    chatConfig,
     planMode,
     subagentEnabled,
     maxConcurrentSubagents,
@@ -249,12 +253,12 @@ function getOrBuildAgent({
   if (Array.isArray(allowedTools)) {
     const allowed = new Set(allowedTools);
     boundTools = ALL_TOOLS.filter((tool) => allowed.has(tool.name));
-    if (!boundTools.length) {
+    if (!boundTools.length && !chatConfig) {
       throw new Error('allowed_tools matched no registered agent tools; refusing to run a tool-less agent by misconfiguration.');
     }
   }
 
-  const llm = createChatModel({ name: modelName, thinkingEnabled, temperature, topP, maxTokens, reasoningEffort });
+  const llm = createChatModel({ name: modelName, thinkingEnabled, temperature, topP, maxTokens, reasoningEffort, chatConfig });
   const promptConfig = {
     planMode,
     subagentEnabled,
@@ -265,7 +269,11 @@ function getOrBuildAgent({
     modality,
   };
   const prompt = (state) => [
-    new SystemMessage(applyPromptTemplate(promptConfig)),
+    new SystemMessage([
+      applyPromptTemplate(promptConfig),
+      chatConfig?.prompt && 'User preferences for this conversation:\n' + chatConfig.prompt,
+      chatConfig?.format === 'json_object' && 'Return your final answer as a single valid JSON object.',
+    ].filter(Boolean).join('\n\n')),
     ...(state.messages || []),
   ];
 
@@ -287,6 +295,8 @@ function getOrBuildAgent({
     ),
   });
 
+  // A prompt edit produces a distinct graph. Bound the retained prompt history.
+  if (agentCache.size >= 24) agentCache.delete(agentCache.keys().next().value);
   agentCache.set(key, agent);
   logger.debug('agent.build', 'The local AI workflow was prepared with these settings. No model provider was contacted by this step.', {
     modelName,
@@ -381,11 +391,17 @@ function mapEvent(evt) {
     const chunk = data.chunk;
     let text = '';
     const content = chunk?.content;
+    for (const output of chunk?.additional_kwargs?.tool_outputs || []) {
+      logger.info('chat.hosted', 'The model provider reported a hosted tool result.', {
+        tool: output.type, status: output.status, id: output.id,
+      });
+    }
     if (typeof content === 'string') text = content;
     else if (Array.isArray(content)) {
       for (const block of content) {
         if (typeof block === 'string') text += block;
         else if (block && block.type === 'text' && block.text) text += block.text;
+        else if (block?.type === 'image' && block.data) text += require('./chat-images').saveChatImage(block.data);
       }
     }
     if (!text) return null;
@@ -659,7 +675,15 @@ async function streamAgentInput({
       topP: agentOptions.topP,
       maxTokens: agentOptions.maxTokens,
       reasoningEffort: agentOptions.reasoningEffort,
+      chatConfig: config.chat_config,
     });
+    const chat = resolvedModelRequest.chat;
+    if (chat) {
+      agentOptions.chatConfig = chat;
+      const allowed = agentOptions.allowedTools;
+      agentOptions.allowedTools = ALL_TOOLS.map(tool => tool.name)
+        .filter(name => (!allowed || allowed.includes(name)) && localToolEnabled(name, chat));
+    }
   } catch (error) {
     const errorDetails = serializeError(error);
     const effectiveConfig = {

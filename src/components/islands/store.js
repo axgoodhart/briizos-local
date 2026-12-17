@@ -28,6 +28,8 @@ const TOAST_MS = 6000;
 const OWN_SAVE_ECHO_MS = 1500;          // ignore the database change event caused by our own save
 
 const AGENT_HISTORY_MAX = 50;           // goals remembered per agent card
+const VIEWPORT_LIMIT = 10000000;        // the database refuses viewport positions past this
+const HOME_VIEWPORT = { x: 260, y: 160, scale: 1 };
 
 export const ALL_DESK_ID = 'desk-all';
 
@@ -305,10 +307,17 @@ function normalizeChange(change) {
   };
 }
 
+// A viewport the desk can draw and the database will save, else the fallback.
+function saneViewport(viewport, fallback) {
+  const { x, y, scale } = viewport || {};
+  const ok = [x, y, scale].every(Number.isFinite) && Math.abs(x) <= VIEWPORT_LIMIT && Math.abs(y) <= VIEWPORT_LIMIT && scale > 0;
+  return ok ? { x, y, scale } : fallback;
+}
+
 function serialize() {
   return {
     version: 2,
-    viewport: { ...S.viewport },
+    viewport: saneViewport(S.viewport, HOME_VIEWPORT),
     hunterDirs: [...S.hunterDirs],
     changes: S.changes,
     desks: S.desks.map((desk) => ({ ...desk, builtIn: undefined })),
@@ -343,7 +352,7 @@ export async function load() {
       },
       changes: (saved.changes || []).map(normalizeChange).filter(Boolean),
       hunterDirs: Array.isArray(saved.hunterDirs) ? saved.hunterDirs : [],
-      viewport: { x: 260, y: 160, scale: 1, ...(saved.viewport || {}) },
+      viewport: saneViewport({ ...HOME_VIEWPORT, ...(saved.viewport || {}) }, HOME_VIEWPORT),
       loaded: true,
     });
     stale = false;
@@ -526,7 +535,9 @@ export function storeSnapshots(islandId, snapshots) {
 }
 
 export function setCanvasViewport(islandId, viewport) {
-  writeIsland(islandId, (island) => ({ ...island, canvasViewport: viewport }), { touch: false });
+  const next = saneViewport(viewport, null);
+  if (!next) return;                    // an unusable canvas position is simply not remembered
+  writeIsland(islandId, (island) => ({ ...island, canvasViewport: next }), { touch: false });
 }
 
 // The picture a card shows in the desk Preview: webviews keep their own capture, others the canvas snapshot.
@@ -1063,8 +1074,16 @@ export function updateDesk(id, patch) {
 }
 
 export function setDeskViewport(id, viewport) {
-  writeDesk(id, (d) => ({ ...d, viewport }), false);
-  if (id === ALL_DESK_ID) S.viewport = viewport;
+  const next = saneViewport(viewport, null);
+  if (!next) {
+    log('warn', 'island.desk', 'The desk position could not be remembered because it was not a usable number; the last remembered position was kept and saving continues normally.', {
+      desk: S.desks.find((d) => d.id === id)?.name || id,
+      attempted: { x: String(viewport?.x), y: String(viewport?.y), scale: String(viewport?.scale) },
+    });
+    return;
+  }
+  writeDesk(id, (d) => ({ ...d, viewport: next }), false);
+  if (id === ALL_DESK_ID) S.viewport = next;
   clearTimeout(setDeskViewport.timer);
   setDeskViewport.timer = setTimeout(() => scheduleSave(), 800);
 }

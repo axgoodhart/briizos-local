@@ -31,6 +31,7 @@ const DATA_OBJECTS = [
       'priority: low | normal | medium | high | urgent',
       'due_at (ISO timestamp or null)',
       'island_project_id (backlink to a project in Islands, or null)',
+      'focus_group (name of the task\'s focus group in the Tasks Panel; null while it waits to be sorted)',
       'subtasks: [{ id, title, status, position }]',
       'taskLog, created_at, updated_at, revision',
     ],

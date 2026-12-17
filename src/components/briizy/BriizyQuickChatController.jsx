@@ -19,10 +19,14 @@ function sendToBriizy(requestId, update) {
  * logging, permission prompts, and tool rules as a message typed in Chats.
  */
 export default function BriizyQuickChatController() {
-  const { provider, currentSettings } = useChatSettings();
-  const { models, selectedModel, loading: modelsLoading } = useModelSelection();
+  const { modelPreferences, provider, currentSettings } = useChatSettings();
+  const { models, selectedModel, loading: loadingModels } = useModelSelection();
+  const modelsLoading = loadingModels || !modelPreferences.ready;
   const selectedProfile = models.find((model) => model.name === selectedModel) || null;
-  const requestSettings = selectedProfile?.provider === provider ? currentSettings?.params : null;
+  const requestSettings = {
+    ...(selectedProfile?.provider === provider ? currentSettings?.params : {}),
+    chatConfig: modelPreferences.forModel(selectedModel).config,
+  };
   const {
     threadId,
     isLoading,

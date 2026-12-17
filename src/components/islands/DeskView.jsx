@@ -42,6 +42,8 @@ export default function DeskView({ desk, islands, rects }) {
   // Only islands near the view are in the page; the rest cost no graphics memory.
   const cull = () => {
     const view = viewRect(CULL_MARGIN);
+    const measurable = view.w > 0 && view.h > 0 && Number.isFinite(view.x + view.y + view.w + view.h);
+    if (!measurable) { setVisibleKey((was) => (was === null ? was : null)); return; }  // no usable view: draw everything, never nothing
     const { islands: list, positions: pos, sizeOf: sz } = latest.current;
     const key = list.filter((i) => pos[i.id] && rectsOverlap(view, { ...pos[i.id], ...sz(i) })).map((i) => i.id).join(',');
     setVisibleKey((was) => (was === key ? was : key));

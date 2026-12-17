@@ -25,11 +25,12 @@ const { createStandaloneAudit } = require('./model-audit');
 const { GATEWAY_BASE_URL, GATEWAY_PROVIDERS, RETRY_ATTEMPTS, REQUEST_TIMEOUT_MS, gatewayHeaders } = require('./gateway');
 const { adapterFor } = require('../built-in-models');
 const modelCatalog = require('../model-catalog');
+const { usesResponses, normalizeChatConfig, configureResponses } = require('./chat-config');
 
 const DEFAULT_MODEL = 'claude-sonnet-4-6'; // only while the profile table is still empty
 
 // ==== REASONING EFFORT ====
-const REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+const REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const REASONING_LABELS = new Map([
   ['fast', 'none'], ['no reasoning', 'none'], ['fast / no reasoning', 'none'], ['none', 'none'],
   ['light', 'low'], ['low', 'low'], ['medium', 'medium'], ['high', 'high'],
@@ -211,9 +212,14 @@ function audited(Base) {
 }
 
 class AuditedChatOpenAI extends audited(ChatOpenAI) {
-  constructor({ briizosReasoningModel = false, ...fields }) {
+  constructor({ briizosReasoningModel = false, briizosTools, ...fields }) {
     super(fields);
     this.briizosReasoningModel = briizosReasoningModel;
+    this.briizosTools = briizosTools;
+    if (briizosTools) {
+      const complete = this.responses.completionWithRetry.bind(this.responses);
+      this.responses.completionWithRetry = (request, options) => complete(configureResponses(request, briizosTools), options);
+    }
     if (briizosReasoningModel) {
       keepReasoningParams(this.responses);
       keepReasoningParams(this.completions);
@@ -222,7 +228,7 @@ class AuditedChatOpenAI extends audited(ChatOpenAI) {
 
   // ChatOpenAI.bindTools() calls withConfig(); keep this subclass and its audit label.
   withConfig(config) {
-    const model = new AuditedChatOpenAI({ ...this.fields, briizosReasoningModel: this.briizosReasoningModel });
+    const model = new AuditedChatOpenAI({ ...this.fields, briizosReasoningModel: this.briizosReasoningModel, briizosTools: this.briizosTools });
     model.briizosAudit = this.briizosAudit;
     model.defaultOptions = {
       ...this.defaultOptions,
@@ -382,6 +388,7 @@ function resolveChatModelRequest({
   name = null,
   thinkingEnabled = false,
   reasoningEffort = null,
+  chatConfig = null,
   temperature = null,
   topP = null,
   maxTokens = null,
@@ -390,15 +397,18 @@ function resolveChatModelRequest({
   const modelName = resolved.model;
   const provider = resolved.provider;
   const adapter = adapterFor(provider);
+  const chat = normalizeChatConfig(resolved.raw || resolved, chatConfig);
+  if (chat?.mode === 'off') thinkingEnabled = false;
+  const json = chat?.format === 'json_object';
 
   const common = { model: modelName, streaming: true };
   const outputTokens = maxTokens == null ? resolved.maxTokens : Math.min(maxTokens, resolved.maxTokens || maxTokens);
   const version = provider === 'claude' ? claudeVersion(modelName) : null;
   const claudeFixedSampling = provider === 'claude' && version != null && version >= CLAUDE_FIXED_SAMPLING_FROM;
   const thinking = provider === 'claude' ? claudeThinking(resolved, thinkingEnabled, outputTokens) : null;
-  const openAIReasoningModel = provider === 'openai' && resolved.supportsThinking;
-  const useResponsesApi = provider === 'openai' && (resolved.endpoints ? resolved.endpoints.includes('/v1/responses') : /^(gpt-[56]|o\d)/i.test(modelName));
-  const effort = provider === 'openai' ? normalizeReasoningEffort(reasoningEffort, resolved) : null;
+  const openAIReasoningModel = provider === 'openai' && (resolved.supportsThinking || !!chat?.effort);
+  const useResponsesApi = usesResponses(resolved);
+  const effort = chat?.effort || (provider === 'openai' ? normalizeReasoningEffort(reasoningEffort, resolved) : null);
   // Gemini's defaults are tuned per model; reasoning models and fixed-sampling Claude versions reject these knobs.
   const samplingAllowed = provider !== 'gemini' && !openAIReasoningModel && !claudeFixedSampling && !thinking;
   if (temperature != null && samplingAllowed) common.temperature = temperature;
@@ -421,7 +431,16 @@ function resolveChatModelRequest({
       if (outputTokens != null) constructorOptions.maxTokens = outputTokens;
       if (topP != null && samplingAllowed) constructorOptions.topP = topP;
       if (useResponsesApi) constructorOptions.useResponsesApi = true;
-      if (effort) constructorOptions.reasoning = { effort };
+      if (effort || chat?.mode === 'pro') {
+        constructorOptions.reasoning = { ...(effort && { effort }), ...(chat?.mode === 'pro' && { mode: 'pro' }) };
+      }
+      if (chat?.serviceTier) constructorOptions.service_tier = chat.serviceTier;
+      if (useResponsesApi && (json || chat?.verbosity)) {
+        constructorOptions.modelKwargs = { text: {
+          ...(json && { format: { type: 'json_object' } }),
+          ...(chat?.verbosity && { verbosity: chat.verbosity }),
+        } };
+      } else if (!useResponsesApi && chat?.verbosity) constructorOptions.verbosity = chat.verbosity;
       break;
     }
     case 'gemini':
@@ -434,6 +453,12 @@ function resolveChatModelRequest({
     }
   }
 
+  if (!useResponsesApi && (json || (provider === 'gemini' && effort))) {
+    constructorOptions.modelKwargs = {
+      ...(json && { response_format: { type: 'json_object' } }),
+      ...(provider === 'gemini' && effort && { reasoning_effort: effort }),
+    };
+  }
   const customHost = provider === 'ollama' ? modelCatalog.ollamaHost() : null;
   return {
     provider,
@@ -442,6 +467,7 @@ function resolveChatModelRequest({
     adapter,
     constructorOptions,
     customHost,
+    chat,
     effectiveParameters: {
       streaming: true,
       temperature: constructorOptions.temperature ?? null,
@@ -449,7 +475,12 @@ function resolveChatModelRequest({
       max_tokens: outputTokens ?? null,
       provider_max_tokens_parameter: provider === 'claude' ? 'max_tokens' : useResponsesApi ? 'max_output_tokens' : 'max_tokens',
       thinking: constructorOptions.thinking || false,
-      reasoning_effort: constructorOptions.reasoning?.effort ?? null,
+      reasoning_effort: effort,
+      ...(chat && {
+        reasoning_mode: chat.mode, service_tier: chat.serviceTier, text_format: chat.format,
+        verbosity: chat.verbosity, prompt_characters: chat.prompt.length,
+        enabled_options: Object.keys(chat).filter(key => chat[key] === true),
+      }),
       provider_reasoning_parameter: effort ? (useResponsesApi ? 'reasoning.effort' : 'reasoning_effort') : null,
       openai_endpoint: provider === 'openai' ? (useResponsesApi ? '/v1/responses' : '/v1/chat/completions') : null,
       gateway: provider === 'codex' ? null : {
@@ -522,6 +553,7 @@ function createChatModel(options = {}) {
       apiKey,
       metadata,
       briizosReasoningModel: request.modelCapabilities.openai_reasoning_model,
+      briizosTools: request.modelCapabilities.openai_responses_api ? request.chat : null,
       configuration: { baseURL: GATEWAY_BASE_URL, fetch: auditedProviderFetch, defaultHeaders, maxRetries: 0 },
     });
   }

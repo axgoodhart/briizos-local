@@ -5,22 +5,35 @@ into the routine workshop. Butterfree is inspired by AudioBrowzer's
 `catchembutterfree`; Oh, hello and Getting sleepy demonstrate hover and idle.
 The examples start with desktop playback disabled.
 
-Choose a routine on the left and a diamond on the timeline. Drag Briizy to set
-that moment's position, or use the Moment controls for position, size, rotations,
-mirroring, opacity, filters, glow, and sprite. Scrub to see transitions. Move the
-playhead between diamonds and choose Add moment here to add a pose. Endpoints
-stay at 0% and 100%. Sprites switch on moments; numeric CSS values interpolate.
-Closely spaced moments make sudden movements. The easing on a moment controls
-the transition from that moment to the next.
+The routine's name is the big tab at the top left; click it to rename. "view all"
+opens the library (new, import, export, duplicate, delete, activity log); "+" adds
+a routine. The rail on the left holds Save to desktop, undo and redo at the top,
+one sprite thumbnail per routine, then the property finder (magnifier, or /) and
+the gear that shows or hides the controls drawer.
 
-Play starts at the playhead. Pause holds the current position. Stop releases the
-routine and restores the normal character. Space plays/pauses outside inputs;
-Escape stops and leaves trigger rehearsal. Command/Ctrl Z undoes changes;
-Command/Ctrl Shift Z redoes; Command/Ctrl S saves to the project.
+Diamonds on the timeline are moments; the selected one is the tall marker, and you
+can drag it to change its position (the 0% and 100% endpoints stay put). Under it,
+the green pill is the routine's duration (click to edit), + adds a moment at the
+playhead and − removes the selected one. Drag Briizy on the canvas to set that
+moment's position, or use the drawer: Move (size, a D-pad whose centre badge sets
+the pixels per press, spin, tilt, turn, mirror), the filter sliders (opacity through
+glow), the glow colour picker, and the sprite grid with the transition to the next
+moment. Sprites switch on moments; numeric values interpolate. Closely spaced
+moments make sudden movements. The drawer's Trigger and CSS tabs hold the event,
+playback and export settings.
 
-In Trigger, choose an event, a delay, and a cooldown. Idle also has an inactivity
-wait. Try trigger releases pose editing so you can hover or click Briizy.
-Send a test event rehearses events such as suggestions or chat replies without
+The property finder at the bottom right takes a property name: "opa" shows
+opacity with its value; ↑ ↓ change it by one step (Shift for ten), "opa 45" and
+Enter sets it, and a sprite name or "mirror" with Enter switches that on.
+
+Play starts at the playhead. Pause holds the current position. The loop button
+sets repetitions to 0 (forever) and back to 1. The record button rehearses the
+trigger so you can hover or click Briizy. Space plays/pauses outside inputs;
+Escape stops, leaves rehearsal, and closes the finder and the library. Command/Ctrl Z
+undoes changes; Command/Ctrl Shift Z redoes; Command/Ctrl S saves to the project.
+
+In the Trigger tab, choose an event, a delay, and a cooldown. Idle also has an
+inactivity wait. Send a test event rehearses events such as suggestions or chat replies without
 calling an AI service. Layout & diagnostics contains the previous simulation
 controls and temporarily releases pose editing.
 

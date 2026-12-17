@@ -524,6 +524,10 @@ export function JournalPanel({
 
 
 
+              <div className="jr-actions" onClick={(e) => e.stopPropagation()}>
+
+
+
               <button
                 type="button"
                 className="jr-action jr-action--current jr-home-button"
@@ -534,8 +538,6 @@ export function JournalPanel({
               >
                 {Icon.home}
               </button>
-
-              <div className="jr-actions" onClick={(e) => e.stopPropagation()}>
 
                 <div className="jr-panel-control-group" id="jr-search">
 

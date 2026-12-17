@@ -16,10 +16,11 @@ import { tweakStore } from './tweaks.js';
 import { Tweaks } from './Tweaks.jsx';
 import { DragLayer } from './DragLayer.jsx';
 import { RoutineWorkshop } from './RoutineWorkshop.jsx';
+import { I } from './icons.jsx';
 
 // ==== VIEW ====
 const CLOSEUP_MARGIN_PX = 110; // room kept around the window in "fill" so spillover stays visible
-const CLOSEUP_TOP_PX = 40;     // the view bar's height; the close-up canvas starts below it
+const CLOSEUP_TOP_PX = 0;      // the chrome floats over the canvas, so nothing is reserved above it
 const CLOSEUP_ZOOMS = [['fill', 'fill'], ['1', '1×'], ['2', '2×'], ['3', '3×']];
 const DESKTOP_ZOOMS = [['fit', 'fit'], ['0.5', '50%'], ['1', '100%']];
 const BOX_POLL_MS = 100;
@@ -210,77 +211,85 @@ export function BriizyStage() {
     fakeShell.playSequence(parseSequence(customSequence), 'custom', loop);
   };
 
-  return (
-    <div className="stage is-workshop">
-      <section className={`stage-view${closeup ? ' is-closeup' : ' is-desktop'}`} ref={viewRef}>
-        <div className="stage-viewbar">
-          <Btn active={closeup} onClick={() => setView((v) => ({ ...v, mode: 'closeup' }))}>close-up</Btn>
-          <Btn active={!closeup} onClick={() => setView((v) => ({ ...v, mode: 'desktop' }))}>desktop</Btn>
-          <span className="stage-viewbar__gap" />
-          {zooms.map(([value, label]) => (
-            <Btn key={value} active={view[zoomKey] === value} onClick={() => setView((v) => ({ ...v, [zoomKey]: value }))}>{label}</Btn>
+  const toggleDiagnostics = () => { setDiagnostics((value) => !value); setView((value) => ({ ...value, drag: false })); };
+  const fitZoom = closeup ? 'fill' : 'fit';
+  const tools = (
+    <>
+      <div className="rw-zoom" role="group" aria-label="Zoom">
+        <div className="rw-zoom-row">
+          {zooms.filter(([value]) => value !== fitZoom).map(([value, label]) => (
+            <button key={value} type="button" className={view[zoomKey] === value ? 'is-on' : ''} aria-pressed={view[zoomKey] === value} onClick={() => setView((v) => ({ ...v, [zoomKey]: value }))}>{label}</button>
           ))}
-          {closeup && <Btn onClick={recenter} title="Bring the window back to the middle of the view">center</Btn>}
-          <span className="stage-viewbar__gap" />
-          <Btn active={view.guides} onClick={() => setView((v) => ({ ...v, guides: !v.guides }))} title="Outline and name each box">guides</Btn>
-          <Btn active={view.clip} onClick={() => setView((v) => ({ ...v, clip: !v.clip }))} title="Cut off anything outside the window, as the real window does">clip</Btn>
-          {closeup && diagnostics && <Btn active={view.drag} onClick={() => setView((v) => ({ ...v, drag: !v.drag }))} title="Drag the boxes to move them; Briizy's own clicks are off meanwhile">drag boxes</Btn>}
+        </div>
+        <button type="button" className={`rw-zoom-fill${view[zoomKey] === fitZoom ? ' is-on' : ''}`} aria-pressed={view[zoomKey] === fitZoom} onClick={() => setView((v) => ({ ...v, [zoomKey]: fitZoom }))}>{fitZoom}</button>
+      </div>
+      <div className="rw-tools">
+        <button type="button" className={`rw-icon${view.guides ? ' is-on' : ''}`} aria-pressed={view.guides} onClick={() => setView((v) => ({ ...v, guides: !v.guides }))} title="Guides: outline and name each box"><I.guides /></button>
+        <button type="button" className={`rw-icon${closeup ? ' is-on' : ''}`} aria-pressed={closeup} onClick={() => setView((v) => ({ ...v, mode: closeup ? 'desktop' : 'closeup' }))} title={closeup ? 'Close-up · click for the desktop view' : 'Desktop · click for the close-up'}><I.monitor /></button>
+        <button type="button" className={`rw-icon${view.clip ? ' is-on' : ''}`} aria-pressed={view.clip} onClick={() => setView((v) => ({ ...v, clip: !v.clip }))} title="Clip to the window, as the real window does"><I.scissors /></button>
+        <button type="button" className={`rw-icon${diagnostics ? ' is-on' : ''}`} aria-pressed={diagnostics} onClick={toggleDiagnostics} title="Layout & diagnostics"><I.lens /></button>
+      </div>
+      {closeup
+        ? <button type="button" className="rw-icon rw-tools-extra" onClick={recenter} title="Bring the window back to the middle"><I.center /></button>
+        : <div className="rw-desktop-tools">
+            <select value={desktop.id} onChange={(event) => fakeShell.setDesktop(event.target.value)} aria-label="Screen">
+              {DESKTOPS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label} · {entry.width}×{entry.height}</option>)}
+            </select>
+            <Btn active={!snap.dockHidden} onClick={() => fakeShell.setDockHidden(!snap.dockHidden)}>Dock</Btn>
+          </div>}
+      <span className="rw-zoom-readout">{Math.round(zoom * 100)}%</span>
+    </>
+  );
+  const canvas = (
+    <section className={`stage-view${closeup ? ' is-closeup' : ' is-desktop'}`} ref={viewRef}>
+
+      {/* One canvas for both views: the window element keeps its place in the tree, so the overlay never remounts. */}
+      <div className={`stage-canvas-box${closeup ? ' is-closeup' : ' is-desktop'}`} style={closeup ? undefined : { width: screen.width * zoom, height: screen.height * zoom }}>
+        <div className="stage-canvas" style={canvasStyle}>
           {!closeup && (
             <>
-              <span className="stage-viewbar__gap" />
-              <select value={desktop.id} onChange={(event) => fakeShell.setDesktop(event.target.value)} aria-label="Screen">
-                {DESKTOPS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label} · {entry.width}×{entry.height}</option>)}
-              </select>
-              <Btn active={!snap.dockHidden} onClick={() => fakeShell.setDockHidden(!snap.dockHidden)}>Dock</Btn>
+              <div className="stage-menubar" style={{ height: desktop.menuBar }}>
+                <b>briizOS</b><span>File</span><span>Edit</span><span>View</span>
+                <span className="stage-menubar__right">{new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+              </div>
+              <div className="stage-workarea" style={{ left: workArea.x, top: workArea.y, width: workArea.width, height: workArea.height }} />
+              {dock > 0 && <div className="stage-dock" style={{ height: dock }} />}
             </>
           )}
-          <span className="stage-viewbar__zoom">{Math.round(zoom * 100)}%</span>
+          {win && (
+            <div key="label" className="stage-window-label" style={{ ...labelStyle, visibility: snap.visible ? 'visible' : 'hidden' }}>{windowLabel}</div>
+          )}
+          {win && (
+            <div
+              key="window"
+              className={windowClass}
+              ref={attachWindow}
+              style={closeup ? { left: 0, top: 0, width: win.width, height: win.height } : { left: win.x, top: win.y, width: win.width, height: win.height }}
+            >
+              <div className="briizy-root">{shellNode}</div>
+            </div>
+          )}
+          {dragOn && win && snap.visible && (
+            <DragLayer boxes={boxes} side={side} zoom={zoom} width={win.width} height={win.height} onMoved={refresh} />
+          )}
         </div>
+      </div>
 
-        {/* One canvas for both views: the window element keeps its place in the tree, so the overlay never remounts. */}
-        <div className={`stage-canvas-box${closeup ? ' is-closeup' : ' is-desktop'}`} style={closeup ? undefined : { width: screen.width * zoom, height: screen.height * zoom }}>
-          <div className="stage-canvas" style={canvasStyle}>
-            {!closeup && (
-              <>
-                <div className="stage-menubar" style={{ height: desktop.menuBar }}>
-                  <b>briizOS</b><span>File</span><span>Edit</span><span>View</span>
-                  <span className="stage-menubar__right">{new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
-                </div>
-                <div className="stage-workarea" style={{ left: workArea.x, top: workArea.y, width: workArea.width, height: workArea.height }} />
-                {dock > 0 && <div className="stage-dock" style={{ height: dock }} />}
-              </>
-            )}
-            {win && (
-              <div key="label" className="stage-window-label" style={{ ...labelStyle, visibility: snap.visible ? 'visible' : 'hidden' }}>{windowLabel}</div>
-            )}
-            {win && (
-              <div
-                key="window"
-                className={windowClass}
-                ref={attachWindow}
-                style={closeup ? { left: 0, top: 0, width: win.width, height: win.height } : { left: win.x, top: win.y, width: win.width, height: win.height }}
-              >
-                <div className="briizy-root">{shellNode}</div>
-              </div>
-            )}
-            {dragOn && win && snap.visible && (
-              <DragLayer boxes={boxes} side={side} zoom={zoom} width={win.width} height={win.height} onMoved={refresh} />
-            )}
-          </div>
-        </div>
+      {closeup && !snap.visible && <p className="stage-closeup__hidden">Briizy is hidden. Use “show” in the window group to bring it back.</p>}
+      {dragOn && snap.visible && <p className="stage-drag__hint">Drag a box to move it. Wrap and avatar move by pixels; bubble and tip by their rise and overlap. Briizy's own clicks are off while this is on.</p>}
+      {closeup && win && (
+        <button type="button" className="stage-minimap" style={{ height: 150 * (screen.height / screen.width) }} onClick={() => setView((v) => ({ ...v, mode: 'desktop' }))} title="Open the desktop view">
+          <span className="stage-minimap__work" style={{ left: `${(workArea.x / screen.width) * 100}%`, top: `${(workArea.y / screen.height) * 100}%`, width: `${(workArea.width / screen.width) * 100}%`, height: `${(workArea.height / screen.height) * 100}%` }} />
+          <span className="stage-minimap__win" style={{ left: `${(win.x / screen.width) * 100}%`, top: `${(win.y / screen.height) * 100}%`, width: `${(win.width / screen.width) * 100}%`, height: `${(win.height / screen.height) * 100}%` }} />
+          <span className="stage-minimap__caption">{placeInWords(win, workArea)} · {win.x}, {win.y}</span>
+        </button>
+      )}
+    </section>
+  );
 
-        {closeup && !snap.visible && <p className="stage-closeup__hidden">Briizy is hidden. Use “show” in the window group to bring it back.</p>}
-        {dragOn && snap.visible && <p className="stage-drag__hint">Drag a box to move it. Wrap and avatar move by pixels; bubble and tip by their rise and overlap. Briizy's own clicks are off while this is on.</p>}
-        {closeup && win && (
-          <button type="button" className="stage-minimap" style={{ height: 150 * (screen.height / screen.width) }} onClick={() => setView((v) => ({ ...v, mode: 'desktop' }))} title="Open the desktop view">
-            <span className="stage-minimap__work" style={{ left: `${(workArea.x / screen.width) * 100}%`, top: `${(workArea.y / screen.height) * 100}%`, width: `${(workArea.width / screen.width) * 100}%`, height: `${(workArea.height / screen.height) * 100}%` }} />
-            <span className="stage-minimap__win" style={{ left: `${(win.x / screen.width) * 100}%`, top: `${(win.y / screen.height) * 100}%`, width: `${(win.width / screen.width) * 100}%`, height: `${(win.height / screen.height) * 100}%` }} />
-            <span className="stage-minimap__caption">{placeInWords(win, workArea)} · {win.x}, {win.y}</span>
-          </button>
-        )}
-      </section>
-
-      <RoutineWorkshop zoom={zoom} diagnostics={diagnostics} onDiagnostics={() => { setDiagnostics(value => !value); setView(value => ({ ...value, drag: false })); }} />
+  return (
+    <div className="stage is-workshop">
+      <RoutineWorkshop zoom={zoom} diagnostics={diagnostics} onDiagnostics={toggleDiagnostics} tools={tools} canvas={canvas} />
       <aside className="stage-panel" hidden={!diagnostics}>
         <div className="stage-panel__scroll">
           <dl className="stage-readout">

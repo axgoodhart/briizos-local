@@ -251,11 +251,8 @@ function HeaderDateTimeWeather() {
       const now = new Date();
       setTime(now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit' }));
       const day = now.getDate();
-      const ord = day % 10 === 1 && day !== 11 ? 'ST' :
-                  day % 10 === 2 && day !== 12 ? 'ND' :
-                  day % 10 === 3 && day !== 13 ? 'RD' : 'TH';
-      setDate(`${now.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}.${now.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}.${day}${ord}`);
-    };
+      setDate(`${now.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}.${now.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}.${day}`);
+    }; 
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
@@ -1460,7 +1457,7 @@ function AppContent({ layout, shell, floats }) {
       className={`app ${themeStudioOpen ? 'theme-studio-docked' : ''} ${verticalHeaderActive ? 'app--vertical-header' : ''} ${windowedOnly ? 'app--windowed' : ''}`}
       style={{
         ...(themeStudioOpen ? { '--theme-studio-width': `${themeStudioWidth}px` } : {}),
-        ...(headerCollapsed ? { '--cc-app-header-height': '14px' } : {}),
+        ...(headerCollapsed ? { '--cc-app-header-height': '14px' } : {}),  
         '--fw-fill-top': windowedOnly ? '10px' : 'calc(var(--cc-app-header-height, 70px) + 10px)',
       }}
       data-theme-role="canvas"
@@ -1484,8 +1481,7 @@ function AppContent({ layout, shell, floats }) {
       </button>
 
       <header
-        className={`app-header ${headerShrunk && !verticalHeaderActive ? 'shrinkable shrunk' : ''}`}
-        onMouseEnter={() => setHeaderHovered(true)}
+        className={`app-header ${headerShrunk && !verticalHeaderActive ? 'shrinkable' : ''} ${headerCollapsed ? 'shrunk' : ''}`}        onMouseEnter={() => setHeaderHovered(true)}
         onMouseLeave={() => setHeaderHovered(false)}
         data-theme-role="header"
         data-theme-component="Application"
@@ -1513,7 +1509,7 @@ function AppContent({ layout, shell, floats }) {
               aria-label="Widgetbar"
               title="Widgetbar"
             >
-              <span className="header-tray-glyph" aria-hidden="true">{'\u{1027B9}'}</span>
+                  <span className="header-tray-glyph" aria-hidden="true">􀩼</span>
             </button>
             <button
               type="button"
@@ -1523,7 +1519,7 @@ function AppContent({ layout, shell, floats }) {
               aria-label="Control Bar"
               title="Control Bar"
             >
-              <span className="header-tray-glyph" aria-hidden="true">{'\u{1027B9}'}</span>
+                  <span className="header-tray-glyph" aria-hidden="true">􁍆</span>
             </button>
           </div>
         </div>
@@ -1534,6 +1530,7 @@ function AppContent({ layout, shell, floats }) {
             dockStyle={headerDockStyle}
             orientation={headerDockOrientation}
             dockItems={headerDockItems}
+            dockColors={interfacePreferences.dockColors}
             controlBarOpen={controlBarOpen}
             chatOpen={interactionPanel?.visible === true}
             briiztormOpen={briiztormOpen}

@@ -194,7 +194,8 @@ class AutomationRunner {
       const last = [...messages].reverse().find((message) => typeof message?.content === 'string');
       const content = last?.content || 'Task completed.';
       if (response?.outcome === 'interrupted' || content.includes('tool_confirmation')) {
-        this.service.updateTask(task.id, task.revision, { status: 'waiting' });
+        const waitingTask = this.service.getTask(task.id); // the copy from before the AI turn may be out of date
+        this.service.updateTask(task.id, waitingTask.revision, { status: 'waiting' });
         return this.transition(run.id, 'waiting_for_user', {
           eventMessage: response?.interruption?.type === 'clarification'
             ? 'The AI needs clarification before this task can continue'

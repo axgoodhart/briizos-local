@@ -8,7 +8,7 @@ import { GLYPH, ISLAND_MIN } from './catalog';
 import { hashString, snap } from './util';
 
 // ==== TAG STRIP ====
-const STRIP_TAGS_MAX = 18;
+const STRIP_TAGS_MAX = 100;
 
 // The flower an active tag sprouts on (carried over from the old Forest strip).
 function Bloom() {
@@ -26,6 +26,60 @@ function Bloom() {
   );
 }
 
+// Search: sits on the tag strip; ⌘F focuses it while the pointer is over the desk.
+export function SearchBox({ desk }) {
+  const { ui } = getState();
+  const searchRef = useRef(null);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && searchRef.current?.closest('.fo-root')?.matches(':hover')) {
+        e.preventDefault();
+        searchRef.current.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const jumpToMatch = () => {
+    const q = ui.query.trim().toLowerCase().replace(/^#/, '');
+    if (!q) return;
+    const hit = deskIslands(desk).find((i) => [i.name, ...i.tags, i.status].some((t) => String(t).toLowerCase().includes(q)));
+    if (hit) setUi({ zoomTo: hit.id, selection: { islandId: hit.id } });
+    else toast('Nothing on this desk matches');
+  };
+
+  return (
+    <label className="fo-search">
+      <span className="fo-glyph">{GLYPH.search}</span>
+      <input
+        ref={searchRef}
+        value={ui.query}
+        placeholder="Search"
+        onChange={(e) => setUi({ query: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') jumpToMatch();
+          if (e.key === 'Escape') setUi({ query: '' });
+        }}
+      />
+      <span className="fo-whisper fo-top__save fo-bar-whisper">{ui.saveState}</span>
+      {ui.query.trim() && (
+        <button
+          type="button"
+          className="fo-search__desk"
+          title="Make a desk from this search"
+          onClick={() => {
+            const value = ui.query.trim();
+            createDesk({ name: value, rule: value.startsWith('#') ? { type: 'tag', value: value.slice(1) } : { type: 'text', value } });
+            setUi({ query: '' });
+          }}
+        ><span className="fo-glyph">{GLYPH.desk}</span></button>
+      )}
+    </label>
+  );
+}
+
 // Grass along the bottom of the desk; the desk's tags grow on it and bloom when picked.
 export function TagStrip({ desk }) {
   const { ui } = getState();
@@ -38,11 +92,11 @@ export function TagStrip({ desk }) {
   const sprouting = new Set();
   active.forEach((tag) => { if (!bloomed.current.has(tag)) sprouting.add(tag); });
   useEffect(() => { bloomed.current = new Set(active); });
-  if (!tags.length && !active.size) return null;
 
   return (
     <div className="fo-tagstrip" onPointerDown={(e) => e.stopPropagation()}>
       <div className="fo-tagstrip__ground" aria-hidden="true" />
+      <div className="fo-tagstrip__search"><SearchBox desk={desk} /></div>
       <div className="fo-tagstrip__row">
         {tags.map(([tag, count]) => {
           const on = active.has(tag);
@@ -70,43 +124,16 @@ export function TagStrip({ desk }) {
 
 // ==== TOOLS ====
 const TOOLS = [
-  { id: 'pointer', glyph: GLYPH.smartpoint, title: 'Select and draw new things' },
-  { id: 'terminal', glyph: '􀩼', title: 'Terminal — drag on an island' },
-  { id: 'doc', glyph: GLYPH.file, title: 'Document — drag on an island' },
-  { id: 'attach', glyph: GLYPH.attach, title: 'Bring in files — drag on an island' },
-  { id: 'folder', glyph: GLYPH.folder, title: 'Link a folder — drag on an island' },
-  { id: 'web', glyph: '􀆪', title: 'Webview — drag on an island' },
-  { id: 'text', glyph: GLYPH.text, title: 'Thoughts — drag on an island' },
-  { id: 'pencil', glyph: GLYPH.pencil, title: 'Visual planning — drag on an island' },
+
 ];
 
 export function TopBar({ desk, focusIsland, canvasIsland = null }) {
   const { ui } = getState();
-  const searchRef = useRef(null);
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && searchRef.current?.closest('.fo-root')?.matches(':hover')) {
-        e.preventDefault();
-        searchRef.current.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   const newIsland = () => {
     const rect = stageRect();
     const at = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
     setUi({ naming: { rect: { x: snap(at.x - ISLAND_MIN.w), y: snap(at.y - ISLAND_MIN.h / 2), w: ISLAND_MIN.w * 2, h: ISLAND_MIN.h * 1.4 }, screen: { x: rect.left + rect.width / 2 - 140, y: rect.top + 80 } } });
-  };
-
-  const jumpToMatch = () => {
-    const q = ui.query.trim().toLowerCase().replace(/^#/, '');
-    if (!q) return;
-    const hit = deskIslands(desk).find((i) => [i.name, ...i.tags, i.status].some((t) => String(t).toLowerCase().includes(q)));
-    if (hit) setUi({ zoomTo: hit.id, selection: { islandId: hit.id } });
-    else toast('Nothing on this desk matches');
   };
 
   return (
@@ -139,32 +166,6 @@ export function TopBar({ desk, focusIsland, canvasIsland = null }) {
       </div>
       <div className="fo-top__brand">islands</div>
       <div className="fo-top__right">
-        <span className="fo-whisper fo-top__save">{ui.saveState}</span>
-        <label className="fo-top__search">
-          <span className="fo-glyph">{GLYPH.search}</span>
-          <input
-            ref={searchRef}
-            value={ui.query}
-            placeholder="Search"
-            onChange={(e) => setUi({ query: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') jumpToMatch();
-              if (e.key === 'Escape') setUi({ query: '' });
-            }}
-          />
-          {ui.query.trim() && (
-            <button
-              type="button"
-              className="fo-top__save-desk"
-              title="Make a desk from this search"
-              onClick={() => {
-                const value = ui.query.trim();
-                createDesk({ name: value, rule: value.startsWith('#') ? { type: 'tag', value: value.slice(1) } : { type: 'text', value } });
-                setUi({ query: '' });
-              }}
-            ><span className="fo-glyph">{GLYPH.desk}</span></button>
-          )}
-        </label>
         <button type="button" className="fo-top__btn fo-top__autotag" onClick={() => runAutoTagQueue(true)} disabled={ui.autoTagRunning} title={ui.autoTagRunning ? 'Looking for project tags…' : 'Look at projects and assign tags'} aria-label={ui.autoTagRunning ? 'Looking for project tags' : 'Look at projects and assign tags'}>
           <span className="fo-glyph">{GLYPH.bolt}</span><span>Auto tag</span>
         </button>
@@ -204,19 +205,18 @@ export function DeskControls({ desk, rects, stack, minimap }) {
   useEffect(() => onCamera((cam) => setZoom(Math.round(cam.scale * 100))), []);
 
   return (
-    <div className="fo-controls">
+    <div className="fo-tools">
 
-      <div className="fo-controls__row">
-        <button type="button" className="fo-controls__btn" aria-pressed={stack} onClick={() => setUi({ stack: !stack })} title="Flip through islands">
+        <button type="button" className="fo-tools__btn" aria-pressed={stack} onClick={() => setUi({ stack: !stack })} title="Flip through islands">
           <span className="fo-glyph">{GLYPH.stack}</span>
         </button>
-        <button type="button" className="fo-controls__btn" aria-pressed={minimap} onClick={() => setUi({ minimap: !minimap })} title="Map">
+        <button type="button" className="fo-tools__btn" aria-pressed={minimap} onClick={() => setUi({ minimap: !minimap })} title="Map">
           <span className="fo-glyph">{GLYPH.map}</span>
         </button>
         {!stack && (
           <button
             type="button"
-            className="fo-controls__btn"
+            className="fo-tools__btn"
             aria-pressed={!!ui.tagArrangement}
             onClick={() => { const next = toggleTagArrangement(); if (next.length) requestAnimationFrame(() => frameRects(next)); }}
             title={ui.tagArrangement ? 'Put islands back' : 'Arrange islands by tag (temporary)'}
@@ -225,16 +225,16 @@ export function DeskControls({ desk, rects, stack, minimap }) {
           </button>
         )}
         <div className="fo-controls__zoom">
-          <button type="button" onClick={() => zoomBy(1 / 1.2)} title="Zoom out"><span className="fo-glyph">{GLYPH.minus}</span></button>
+          <button className="fo-tools__btn" type="button" onClick={() => zoomBy(1 / 1.2)} title="Zoom out"><span className="fo-glyph">{GLYPH.minus}</span></button>
           <button
             type="button"
-            className="fo-controls__pct"
+            className="fo-tools__btn fo-controls__pct"
             title="Fit the desk"
             onClick={() => { setUi({ previewIslandId: null }); frameRects(rects); }}
           >{zoom}%</button>
-          <button type="button" onClick={() => zoomBy(1.2)} title="Zoom in"><span className="fo-glyph">{GLYPH.plus}</span></button>
+          <button type="button" className="fo-tools__btn"  onClick={() => zoomBy(1.2)} title="Zoom in"><span className="fo-glyph">{GLYPH.plus}</span></button>
         </div>
       </div>
-    </div>
+
   );
 }

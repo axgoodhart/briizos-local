@@ -28,6 +28,11 @@ const CHANNELS = Object.freeze({
   tasksCreate: 'local-data:tasks:create',
   tasksUpdate: 'local-data:tasks:update',
   tasksArchive: 'local-data:tasks:archive',
+  tasksSetFocusGroup: 'local-data:tasks:set-focus-group',
+  focusGroupsList: 'local-data:task-focus-groups:list',
+  focusGroupsCreate: 'local-data:task-focus-groups:create',
+  focusGroupsUpdate: 'local-data:task-focus-groups:update',
+  focusGroupsArchive: 'local-data:task-focus-groups:archive',
   placementsList: 'local-data:placements:list',
   placementsCreate: 'local-data:placements:create',
   placementsUpdate: 'local-data:placements:update',
@@ -125,6 +130,13 @@ function registerLocalDataIPC({ ipcMain, BrowserWindow, service, logger }) {
     [CHANNELS.tasksCreate, (input) => service.createTask(input)],
     [CHANNELS.tasksUpdate, (taskId, expectedRevision, patch) => service.updateTask(taskId, expectedRevision, patch)],
     [CHANNELS.tasksArchive, (taskId, expectedRevision) => service.archiveTask(taskId, expectedRevision)],
+    [CHANNELS.tasksSetFocusGroup, (taskId, focusGroupId) => service.setTaskFocusGroup(taskId, focusGroupId)],
+    [CHANNELS.focusGroupsList, () => service.listTaskFocusGroups()],
+    [CHANNELS.focusGroupsCreate, (input) => service.createTaskFocusGroup(input)],
+    [CHANNELS.focusGroupsUpdate, (groupId, expectedRevision, patch) => (
+      service.updateTaskFocusGroup(groupId, expectedRevision, patch)
+    )],
+    [CHANNELS.focusGroupsArchive, (groupId, expectedRevision) => service.archiveTaskFocusGroup(groupId, expectedRevision)],
     [CHANNELS.placementsList, (filters) => service.listPlacements(filters)],
     [CHANNELS.placementsCreate, (input) => service.createPlacement(input)],
     [CHANNELS.placementsUpdate, (placementId, expectedRevision, patch) => (

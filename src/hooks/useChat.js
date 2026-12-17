@@ -221,6 +221,7 @@ export function useChat({ selectedModel, requestSettings } = {}) {
   const toolCallsRef = useRef([]);
   const subAgentTasksRef = useRef([]);
   const selectedModelRef = useRef(selectedModel || null);
+  const turnConfigRef = useRef(null);
   const requestSettingsRef = useRef(requestSettings || {});
   const suggestionsEnabledRef = useRef(suggestionsEnabled);
   const modalityRef = useRef(modality);
@@ -767,14 +768,17 @@ export function useChat({ selectedModel, requestSettings } = {}) {
     return threadId;
   }, [adoptThreadId, logTurn]);
 
-  const buildConfig = useCallback(() => {
-    const model = getSelectedModel();
+  const buildConfig = useCallback((resume = false) => {
+    const paused = resume ? turnConfigRef.current : null;
+    const model = paused?.model || getSelectedModel();
     if (!model) throw new Error('No AI model is selected');
     const policy = chatPolicyRef.current || restrictivePolicy('chat');
-    const params = requestSettingsRef.current || {};
+    const params = paused?.params || requestSettingsRef.current || {};
+    if (!resume) turnConfigRef.current = { model, params };
     return {
       model,
-      thinking: true,
+      thinking: params.chatConfig?.mode !== 'off',
+      chat_config: params.chatConfig,
       temperature: Number.isFinite(params.temperature) ? params.temperature : undefined,
       top_p: Number.isFinite(params.top_p) ? params.top_p : undefined,
       max_tokens: Number.isFinite(params.max_tokens) ? params.max_tokens : undefined,
@@ -892,7 +896,7 @@ export function useChat({ selectedModel, requestSettings } = {}) {
         await runAgentTurn('resume', {
           threadId,
           response: { answer: message, clarification: pendingClarificationAnswer },
-          config: buildConfig(),
+          config: buildConfig(true),
         });
 
         if (pendingConfirmRef.current) {
@@ -1093,7 +1097,7 @@ export function useChat({ selectedModel, requestSettings } = {}) {
       await runAgentTurn('resume', {
         threadId,
         response: { approved, summary: conf.summary },
-        config: buildConfig(),
+        config: buildConfig(true),
       });
 
       if (pendingConfirmRef.current) {

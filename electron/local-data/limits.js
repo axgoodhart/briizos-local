@@ -21,4 +21,6 @@ module.exports = {
   // Desks (saved views over islands) and saved island/card templates.
   ISLAND_MAX_DESKS: 200,
   ISLAND_MAX_TEMPLATES: 500,
+  // Focus groups in the Tasks panel.
+  TASK_FOCUS_GROUP_MAX: 40,
 };

@@ -4,6 +4,7 @@ const CHAT_BACKGROUND_FILES = [
   'Balatro.html',
   'Beams.html',
   'Butterflies.html',
+  'Cloudtrail.html',
   'ColorBends.html',
   'Colorink.html',
   'Darkstars.html',

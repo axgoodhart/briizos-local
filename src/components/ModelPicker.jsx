@@ -7,11 +7,12 @@ const PROVIDER_LABELS = {
   claude: 'Anthropic',
   openai: 'OpenAI',
   gemini: 'Google',
+  ollama: 'Ollama',
   other: 'Other',
 };
 
 // Provider order
-const PROVIDER_ORDER = ['codex', 'claude', 'openai', 'gemini', 'other'];
+const PROVIDER_ORDER = ['codex', 'claude', 'openai', 'gemini', 'ollama', 'other'];
 
 function moveRovingFocus(event, selectOnFocus = false) {
   const direction = {
@@ -151,7 +152,7 @@ export default function ModelPicker({ models, modelsByProvider, selectedModel, s
                 type="button"
                 key={model.name}
                 onClick={() => { selectModel(model.name); setPinned(false); }}
-                onKeyDown={moveRovingFocus}
+                onKeyDown={event => moveRovingFocus(event)}
                 disabled={!available}
                 tabIndex={model.name === focusableModel?.name ? 0 : -1}
                 className={`model-picker-option ${isSelected ? 'active' : ''}`}

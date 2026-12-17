@@ -107,7 +107,7 @@ function VariableRow({ variable }) {
   );
   return (
     <article className="theme-source-variable">
-      <div className="theme-source-variable-heading"><code>{variable.name}</code><span className={uses ? '' : 'theme-source-unused'} title="References to this variable in the theme and application source">{uses} {uses === 1 ? 'use' : 'uses'}</span></div>
+      <div className="theme-source-variable-heading"><code>{variable.name}</code><span className={uses ? '' : 'theme-source-unused'} title="References to this variable in the theme and application source">{uses} {uses === 1 ? '' : ''}</span></div>
       {definitions.length === 1 ? renderDefinition(definitions[0], 0) : (
         <details className="theme-source-definitions">
           <summary><span>{definitions.length} definitions · choose the source to edit</span><code>{variable.value}</code></summary>

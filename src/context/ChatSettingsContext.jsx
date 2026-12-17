@@ -2,6 +2,7 @@
 // settings. Model names are not kept here; the main process catalog owns them.
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import logger from '../lib/logger';
+import { useChatModelPreferences } from '../hooks/useChatModelPreferences';
 
 const ChatSettingsContext = createContext(null);
 
@@ -23,6 +24,7 @@ const DEFAULT_STATE = {
 };
 
 export function ChatSettingsProvider({ children }) {
+  const modelPreferences = useChatModelPreferences();
   const [state, setState] = useState(DEFAULT_STATE);
   const [isHydrated, setIsHydrated] = useState(false);
 
@@ -166,6 +168,7 @@ export function ChatSettingsProvider({ children }) {
   }, [state.themeChatBackgrounds]);
 
   const value = {
+    modelPreferences,
     provider: state.provider,
     setProvider,
     currentSettings,

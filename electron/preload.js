@@ -196,6 +196,8 @@ contextBridge.exposeInMainWorld('api', {
         invokeLocalData('local-data:tasks:update', taskId, expectedRevision, patch),
       archive: (taskId, expectedRevision) =>
         invokeLocalData('local-data:tasks:archive', taskId, expectedRevision),
+      setFocusGroup: (taskId, focusGroupId) =>
+        invokeLocalData('local-data:tasks:set-focus-group', taskId, focusGroupId),
       steps: {
         list: (taskId, filters) => invokeLocalData('local-data:task-steps:list', taskId, filters),
         create: (taskId, input) => invokeLocalData('local-data:task-steps:create', taskId, input),
@@ -204,6 +206,14 @@ contextBridge.exposeInMainWorld('api', {
           invokeLocalData('local-data:task-steps:update', stepId, expectedRevision, patch),
         archive: (stepId, expectedRevision) =>
           invokeLocalData('local-data:task-steps:archive', stepId, expectedRevision),
+      },
+      focusGroups: {
+        list: () => invokeLocalData('local-data:task-focus-groups:list'),
+        create: (input) => invokeLocalData('local-data:task-focus-groups:create', input),
+        update: (groupId, expectedRevision, patch) =>
+          invokeLocalData('local-data:task-focus-groups:update', groupId, expectedRevision, patch),
+        archive: (groupId, expectedRevision) =>
+          invokeLocalData('local-data:task-focus-groups:archive', groupId, expectedRevision),
       },
     },
     placements: {
@@ -408,6 +418,8 @@ contextBridge.exposeInMainWorld('api', {
   canvasRename: (oldFilename, newTitle) => ipcRenderer.invoke('canvas-rename', oldFilename, newTitle),
 
   // Model Config API
+  generateChatPrompt: (brief) => ipcRenderer.invoke('chat-generate-prompt', brief),
+  loadChatImage: (id) => ipcRenderer.invoke('chat-image-load', id),
   getModels: () => ipcRenderer.invoke('models-get-list'),
   getModelConfig: (name) => ipcRenderer.invoke('models-get-config', name),
   checkApiKeys: () => ipcRenderer.invoke('models-check-api-keys'),

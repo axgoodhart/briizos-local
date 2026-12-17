@@ -5,6 +5,49 @@ import logger from '../lib/logger';
 const api = typeof window !== 'undefined' && window.api ? window.api : {};
 const hasApi = typeof window !== 'undefined' && window.api;
 
+// Each task has equal weight; subtasks split their parent's weight evenly.
+export function computeTaskStats(tasks) {
+  const total = tasks.length;
+  if (total === 0) return { total: 0, completed: 0, pending: 0, progressPercent: 0 };
+
+  const taskWeight = 100 / total;
+  let percent = 0;
+  let completed = 0;
+
+  for (const task of tasks) {
+    if (task.status === 'completed') {
+      completed++;
+      percent += taskWeight;
+    } else if (task.subtasks && task.subtasks.length > 0) {
+      const subtaskWeight = taskWeight / task.subtasks.length;
+      for (const sub of task.subtasks) {
+        if (sub.status === 'completed') {
+          percent += subtaskWeight;
+        }
+      }
+    }
+  }
+
+  return {
+    total,
+    completed,
+    pending: total - completed,
+    progressPercent: Math.round(percent)
+  };
+}
+
+export function getSubtaskProgress(task) {
+  if (!task.subtasks || task.subtasks.length === 0) {
+    return null;
+  }
+
+  const completed = task.subtasks.filter(s => s.status === 'completed').length;
+  const total = task.subtasks.length;
+  const percent = Math.round((completed / total) * 100);
+
+  return { completed, total, percent };
+}
+
 export function useTasks() {
   const [tasks, setTasks] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -42,6 +85,7 @@ export function useTasks() {
         projectId: options.projectId || null,
         islandProjectId: options.islandProjectId || null,
         sourceKey: options.sourceKey || null,
+        focusGroupId: options.focusGroupId || null, // null = sorted by the AI
       });
       return result.row.id;
     } catch (error) {
@@ -108,6 +152,11 @@ export function useTasks() {
     }
   }, []);
 
+  // Put a task in a focus group by hand; this is not an edit, so the task's revision stays
+  const moveTaskToGroup = useCallback(async (id, focusGroupId) => {
+    await api.localData.tasks.setFocusGroup(id, focusGroupId);
+  }, []);
+
   // Toggle task completion (supports actions via parent_id)
   const toggleTask = useCallback(async (task) => {
     const newStatus = task.status === 'completed' ? 'pending' : 'completed';
@@ -162,51 +211,7 @@ export function useTasks() {
     }
   }, []);
 
-  // Calculate completion stats
-  // Each top-level task has equal weight. Subtasks split their parent's weight evenly.
-  // e.g. 3 tasks (33% each): t1 has 2 subtasks (16.5% each), t2 has none, t3 has 4 (8.25% each)
-  const getTaskStats = useCallback(() => {
-    const total = tasks.length;
-    if (total === 0) return { total: 0, completed: 0, pending: 0, progressPercent: 0 };
-
-    const taskWeight = 100 / total;
-    let percent = 0;
-    let completed = 0;
-
-    for (const task of tasks) {
-      if (task.status === 'completed') {
-        completed++;
-        percent += taskWeight;
-      } else if (task.subtasks && task.subtasks.length > 0) {
-        const subtaskWeight = taskWeight / task.subtasks.length;
-        for (const sub of task.subtasks) {
-          if (sub.status === 'completed') {
-            percent += subtaskWeight;
-          }
-        }
-      }
-    }
-
-    return {
-      total,
-      completed,
-      pending: total - completed,
-      progressPercent: Math.round(percent)
-    };
-  }, [tasks]);
-
-  // Get task progress for a specific parent task
-  const getSubtaskProgress = useCallback((task) => {
-    if (!task.subtasks || task.subtasks.length === 0) {
-      return null;
-    }
-
-    const completed = task.subtasks.filter(s => s.status === 'completed').length;
-    const total = task.subtasks.length;
-    const percent = Math.round((completed / total) * 100);
-
-    return { completed, total, percent };
-  }, []);
+  const getTaskStats = useCallback(() => computeTaskStats(tasks), [tasks]);
 
   return {
     tasks,
@@ -217,6 +222,7 @@ export function useTasks() {
     addSubtask,
     addSubtasks,
     updateTask,
+    moveTaskToGroup,
     toggleTask,
     deleteTask,
     getTask,

@@ -51,7 +51,7 @@ const CAPABILITIES = [
   {
     id: 'background',
     label: 'Background helpers',
-    description: 'Conversation titles, tags and memory consolidation after chat turns; island auto tags and File Hunter searches.',
+    description: 'Conversation titles, tags and memory consolidation after chat turns; island auto tags and File Hunter searches; sorting new tasks into focus groups.',
     routingField: ROUTING_FIELDS.background,
     codexCapable: true,
   },

@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 import { centerOn, getCamera, onCamera, stageRect } from './camera';
 
 // ==== MINIMAP ====
-const MAP_W = 188;
-const MAP_H = 112;
+const MAP_W = 220;
+const MAP_H = 90;
 const MAP_PAD = 8;
 
 export default function Minimap({ rects }) {
@@ -30,10 +30,11 @@ export default function Minimap({ rects }) {
       const maxX = Math.max(...all.map((r) => r.x + r.w));
       const maxY = Math.max(...all.map((r) => r.y + r.h));
       const scale = Math.min((MAP_W - MAP_PAD * 2) / Math.max(1, maxX - minX), (MAP_H - MAP_PAD * 2) / Math.max(1, maxY - minY));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!(scale > 0) || !Number.isFinite(scale + minX + minY)) { boundsRef.current = null; ctx.clearRect(0, 0, MAP_W, MAP_H); return; }  // nothing measurable to map
       boundsRef.current = { minX, minY, scale };
       const tx = (x) => MAP_PAD + (x - minX) * scale;
       const ty = (y) => MAP_PAD + (y - minY) * scale;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, MAP_W, MAP_H);
       rects.forEach((r) => {
         ctx.fillStyle = r.color;
@@ -56,7 +57,7 @@ export default function Minimap({ rects }) {
 
   const jump = (event) => {
     const b = boundsRef.current;
-    if (!b) return;
+    if (!b || !(b.scale > 0)) return;
     const rect = canvasRef.current.getBoundingClientRect();
     centerOn(b.minX + (event.clientX - rect.left - MAP_PAD) / b.scale, b.minY + (event.clientY - rect.top - MAP_PAD) / b.scale);
   };

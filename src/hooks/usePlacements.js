@@ -35,7 +35,9 @@ export function usePlacements({ dateFrom, dateTo }) {
       }
       return rows || [];
     } catch (error) {
-      logger.error('calendar.placement', 'Failed to load scheduled tasks', { error: error?.message });
+      logger.error('calendar.placement', 'Scheduled tasks could not be loaded, so the calendar and the Tasks panel’s Today view show none for now. The tasks and their calendar times are unaffected.', {
+        dateFrom, dateTo, error: error?.message,
+      });
       if (requestRef.current === requestId) {
         setPlacements([]);
         setLoadedRange(rangeKey);

@@ -428,6 +428,9 @@ class CodexProvider extends EventEmitter {
 
   async streamTurn(localThreadId, message, _config, onEvent = () => {}) {
     const config = _config || {};
+    const chat = require('./agent/chat-config').normalizeChatConfig({ provider: 'codex' }, config.chat_config);
+    const inputText = chat?.prompt
+      ? `Preferences for this turn:\n${chat.prompt}\n\nMessage:\n${message || ''}` : String(message || '');
     const auth = await this.getAuthStatus({ refresh: true });
     if (!auth.connected) throw new Error('Connect a ChatGPT account in Settings before using Codex Subscription.');
     const codexThreadId = await this._ensureThread(localThreadId);
@@ -440,7 +443,7 @@ class CodexProvider extends EventEmitter {
     };
     this._appendAudit(auditContext, 'turn_started', 'started', {
       request: {
-        input: String(message || ''),
+        input: inputText, effort: chat?.effort,
         codexThreadId,
         note: 'This text was handed to the local Codex app-server. OAuth credentials are owned by Codex and are not exposed to briizOS.',
       },
@@ -450,7 +453,8 @@ class CodexProvider extends EventEmitter {
     try {
       started = await this.request('turn/start', {
         threadId: codexThreadId,
-        input: [{ type: 'text', text: String(message || ''), text_elements: [] }],
+        input: [{ type: 'text', text: inputText, text_elements: [] }],
+        ...(chat?.effort && { effort: chat.effort }),
       });
     } catch (error) {
       this._appendAudit(auditContext, 'turn_error', 'failed_before_provider_turn', {

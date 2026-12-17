@@ -4,8 +4,8 @@
   "description": "AI-assisted workspace desktop application",
   "main": "electron/main.js",
   "scripts": {
-    "dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
-    "dev:debug": "concurrently \"vite\" \"wait-on http://localhost:5173 && LOG_LEVEL=debug electron .\"",
+    "dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && node scripts/dev-electron.mjs\"",
+    "dev:debug": "concurrently \"vite\" \"wait-on http://localhost:5173 && LOG_LEVEL=debug node scripts/dev-electron.mjs\"",
     "postinstall": "electron-rebuild -f -w better-sqlite3 && chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper && npm run helper:build && npm run gateway:build",
     "helper:build": "bash scripts/build-briizy-helper.sh",
     "helper:rebuild": "FORCE=1 bash scripts/build-briizy-helper.sh",

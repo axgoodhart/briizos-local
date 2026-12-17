@@ -66,6 +66,7 @@ const operationReceipts = require('./agent-op-receipts');
 // all persistent Island state is owned by LocalDataService.
 const islandFs = require('./island-fs');
 const islandAi = require('./island-ai');
+const { createTaskFocusSorter } = require('./task-focus-sorter');
 const { registerIslandWorkspace, stopAllIslandProcesses } = require('./island-workspace');
 const { registerTerminals } = require('./terminal-pty');
 // briizy work memory: supervised native capture helper + indexer + assistants.
@@ -81,6 +82,7 @@ let execubriiz = null;
 let stylofact = null;
 let cloudGateway = null;
 let automationRunner = null;
+let taskFocusSorter = null;
 let briizy = null;
 let briizyShell = null;
 let unregisterBriizyIPC = null;
@@ -860,8 +862,27 @@ ipcMain.handle('execute-tool', async (event, toolName, params) => {
 
 // === Model Config IPC Handlers ===
 
-ipcMain.handle('models-get-list', async () => localDataService.listModelProfiles());
-ipcMain.handle('models-get-config', async (_, name) => localDataService.getModelProfile(name));
+const { chatOptions } = require('./agent/chat-config');
+function withChatOptions(profile) {
+  return profile && { ...profile, chatOptions: chatOptions(profile) };
+}
+ipcMain.handle('models-get-list', () => localDataService.listModelProfiles().map(withChatOptions));
+ipcMain.handle('models-get-config', (_, name) => withChatOptions(localDataService.getModelProfile(name)));
+ipcMain.handle('chat-image-load', (_, id) => require('./agent/chat-images').loadChatImage(id));
+ipcMain.handle('chat-generate-prompt', async (_, brief) => {
+  if (typeof brief !== 'string' || !brief.trim()) throw new Error('Describe the behavior you want first.');
+  const { askModel, friendlyAiProblem } = require('./background-ai');
+  try {
+    const result = await askModel(
+      'Turn the supplied description into a reusable assistant instruction. Preserve the requested behavior, tone and constraints. Do not perform the task or add tool permissions. Return just the instruction, with no introduction, quotes or code fences.',
+      brief.trim(), 'Generate chat prompt',
+    );
+    if (!result.trim()) throw new Error('The model returned an empty prompt. Try again.');
+    return result.trim();
+  } catch (error) {
+    throw new Error(friendlyAiProblem(error));
+  }
+});
 async function providerKeyStatus() {
   const local = localDataService.getProviderKeyStatus();
   const codex = await codexProvider.getAuthStatus();
@@ -1245,6 +1266,8 @@ app.whenReady().then(() => {
     logger,
   });
   langgraph.setLocalDataService(localDataService);
+  taskFocusSorter = createTaskFocusSorter({ service: localDataService }); // needs the agent side's model access
+  taskFocusSorter.start();
   logProviderCredentialSources(); // after the agent side can see saved keys
   execubriiz = registerExecubriiz({ ipcMain, BrowserWindow, service: localDataService, logger });
   stylofact = registerStylofact({ ipcMain, BrowserWindow, dialog, service: localDataService, logger });
@@ -1414,6 +1437,8 @@ app.on('before-quit', (event) => {
   cloudGateway = null;
   automationRunner?.close();
   automationRunner = null;
+  taskFocusSorter?.stop();
+  taskFocusSorter = null;
   unregisterLocalDataIPC?.();
   unregisterLocalDataIPC = null;
   stylofact?.close();

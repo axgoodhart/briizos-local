@@ -15,6 +15,7 @@ import { CHAT_BACKGROUNDS } from '../lib/chatBackgrounds';
 import { syncThemeTokensIntoFrame } from '../lib/backgroundFrame';
 import { useModelSelection } from '../hooks/useModelSelection';
 import ModelPicker from './ModelPicker';
+import ModelConfig from './ModelConfig';
 import ConversationBrowser, {
   CONVERSATION_DATE_BUCKETS,
   conversationDateRange,
@@ -111,11 +112,35 @@ function visiblePriorityContent(content) {
   return String(content || '').replace(PRIORITY_ORDER_COMMENT, '').trim();
 }
 
+function ChatImage({ src, alt, title }) {
+  const id = /^chat-images\/([a-f0-9-]{36})\.png$/.exec(src)?.[1];
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    window.api.loadChatImage(id).then(data => {
+      if (active) setUrl(data);
+    }).catch(error => {
+      if (active) setUrl('');
+      logger.error('chat.image', 'A saved chat image could not be opened.', { id, error: error.message });
+    });
+    return () => { active = false; };
+  }, [id]);
+  if (!id) return <img src={src} alt={alt} title={title} />;
+  if (!url) return <span>{url === '' ? 'Image unavailable' : 'Loading image…'}</span>;
+  return <a download={id + '.png'} href={url} title="Save image"><img className="chat-generated-image" src={url} alt={alt} /></a>;
+}
+const chatMarkdown = { img: ChatImage };
+
 function InteractionPanel({ showPanelBackground = true }) {
-  const { provider, setProvider, currentSettings, chatBackground, setChatBackground, chatBgBlur, setChatBgBlur, getThemeChatBackground } = useChatSettings();
-  const { models, modelsByProvider, selectedModel, selectModel, isModelAvailable, apiKeyStatus, loading: modelsLoading } = useModelSelection();
+  const { modelPreferences, provider, setProvider, currentSettings, chatBackground, setChatBackground, chatBgBlur, setChatBgBlur, getThemeChatBackground } = useChatSettings();
+  const { models, modelsByProvider, selectedModel, selectModel, isModelAvailable, apiKeyStatus, loading: loadingModels } = useModelSelection();
+  const modelsLoading = loadingModels || !modelPreferences.ready;
   const selectedProfile = models.find((model) => model.name === selectedModel) || null;
-  const selectedRequestSettings = selectedProfile?.provider === provider ? currentSettings?.params : null;
+  const selectedRequestSettings = {
+    ...(selectedProfile?.provider === provider ? currentSettings?.params : {}),
+    chatConfig: modelPreferences.forModel(selectedModel).config,
+  };
   const {
     messages,
     isLoading,
@@ -241,6 +266,7 @@ function InteractionPanel({ showPanelBackground = true }) {
   const [previewMessages, setPreviewMessages] = useState([]);
   const [threadsRevision, setThreadsRevision] = useState(0);
   const toolbarRef = useRef(null);
+  const [configProfile, setConfigProfile] = useState(null);
   const browserOpenedRef = useRef(false);
   const lastFilterSignatureRef = useRef(null);
   const conversationsRef = useRef([]);
@@ -523,7 +549,7 @@ function InteractionPanel({ showPanelBackground = true }) {
   // The switch took over the open state the model picker's trigger used to
   // own, so the outside-click and Escape dismissals move here with it.
   useEffect(() => {
-    if (!toolbarExpanded) return undefined;
+    if (!toolbarExpanded || configProfile) return undefined;
     function handleClick(e) {
       if (toolbarRef.current && !toolbarRef.current.contains(e.target)) setToolbarExpanded(false);
     }
@@ -538,7 +564,7 @@ function InteractionPanel({ showPanelBackground = true }) {
       document.removeEventListener('mousedown', handleClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [toolbarExpanded, toolbarMode]);
+  }, [toolbarExpanded, toolbarMode, configProfile]);
 
   // Picking a model closes the section, exactly as it did while the model
   // picker owned its own trigger.
@@ -928,7 +954,17 @@ function InteractionPanel({ showPanelBackground = true }) {
                 <span className="model-picker-trigger-label">{modelDisplayName}</span>
                 <span className="model-picker-trigger-arrow" aria-hidden="true" />
               </button>
+              <button type="button" className="model-config-trigger" aria-haspopup="dialog"
+                aria-expanded={!!configProfile} disabled={!selectedProfile?.chatOptions}
+                title={`Configure ${modelDisplayName}`}
+                onClick={() => {
+                  setConfigProfile(selectedProfile);
+                  logger.info('chat.config', 'Opened chat model settings.', { model: selectedModel });
+                }}>config</button>
             </div>
+            {configProfile && (
+              <ModelConfig profile={configProfile} preferences={modelPreferences} onClose={() => setConfigProfile(null)} />
+            )}
 
             {toolbarMode === 'models' ? (
               <>
@@ -1021,7 +1057,7 @@ function InteractionPanel({ showPanelBackground = true }) {
                         <div className="tool-name">{structured.tool}</div>
                         <pre className="tool-json">{JSON.stringify(structured.params, null, 2)}</pre>
                         {structured.body && (
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={chatMarkdown}>
                             {structured.body}
                           </ReactMarkdown>
                         )}
@@ -1032,7 +1068,7 @@ function InteractionPanel({ showPanelBackground = true }) {
                       <div className="tool-message tool-result">
                         <div className="tool-label">Tool Result</div>
                         <div className="tool-name">{structured.tool}</div>
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} components={chatMarkdown}>
                           {structured.body || '(no output)'}
                         </ReactMarkdown>
                       </div>
@@ -1042,14 +1078,14 @@ function InteractionPanel({ showPanelBackground = true }) {
                       <div className="tool-message tool-error">
                         <div className="tool-label">Tool Error</div>
                         <div className="tool-name">{structured.tool}</div>
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} components={chatMarkdown}>
                           {structured.body || 'Unknown error'}
                         </ReactMarkdown>
                       </div>
                     )}
 
                     {!isUser && structured?.type === 'normal' && (
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={chatMarkdown}>
                         {structured.body}
                       </ReactMarkdown>
                     )}
@@ -1077,7 +1113,7 @@ function InteractionPanel({ showPanelBackground = true }) {
                 <div className="message-role">briizOS</div>
                 <div className="message-content markdown-body">
                   {streamingContent ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={chatMarkdown}>
                       {streamingContent}
                     </ReactMarkdown>
                   ) : (
@@ -1111,7 +1147,7 @@ function InteractionPanel({ showPanelBackground = true }) {
                           </div>
                           {tc.status === 'done' && tc.result && (
                             <div data-theme-inline="interaction-panel-div-2" style={{ marginTop: '4px', maxHeight: '120px', overflowY: 'auto' }}>
-                              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                              <ReactMarkdown remarkPlugins={[remarkGfm]} components={chatMarkdown}>
                                 {typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result, null, 2)}
                               </ReactMarkdown>
                             </div>

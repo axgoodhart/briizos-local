@@ -26,21 +26,40 @@ function notify(domains) {
 let taskSeq = 10;
 let placementSeq = 1;
 let eventSeq = 1;
+let groupSeq = 3;
+const MOCK_SORT_MS = 900; // stands in for the AI sorter's answer time
+const focusGroups = [
+  { id: 'fg-1', name: 'Personal', color: '#8b7ad9', position: 0, visible: true, is_fallback: false, revision: 1 },
+  { id: 'fg-2', name: 'Work', color: '#e0a352', position: 1, visible: true, is_fallback: false, revision: 1 },
+  { id: 'fg-3', name: 'More', color: '#8a8f98', position: 2, visible: true, is_fallback: true, revision: 1 },
+];
 const tasksRows = [
   {
     id: 'task-1', title: 'Complete SHEIN Returns', description: '', status: 'pending', priority: 'high',
+    focus_group_id: 'fg-1', focus_group_source: 'ai',
     revision: 1, due_at: null, subtasks: [
-      { id: 'st-1', title: 'Print label', status: 'pending', priority: 'medium' },
-      { id: 'st-2', title: 'Box items', status: 'pending', priority: 'medium' },
+      { id: 'st-1', parent_id: 'task-1', title: 'Print label', status: 'pending', priority: 'medium' },
+      { id: 'st-2', parent_id: 'task-1', title: 'Box items', status: 'pending', priority: 'medium' },
     ], taskLog: [],
   },
   {
     id: 'task-2', title: 'Get HD from Stephen', description: '', status: 'pending', priority: 'normal',
+    focus_group_id: 'fg-3', focus_group_source: 'fallback',
     revision: 1, due_at: null, subtasks: [
-      { id: 'st-3', title: 'Text Stephen', status: 'pending', priority: 'medium' },
+      { id: 'st-3', parent_id: 'task-2', title: 'Text Stephen', status: 'pending', priority: 'medium' },
     ], taskLog: [],
   },
 ];
+
+// Mock sorter: a task with no group lands in the fallback group after a short wait.
+function sortSoon(row) {
+  setTimeout(() => {
+    if (row.focus_group_id) return;
+    row.focus_group_id = focusGroups.find((group) => group.is_fallback).id;
+    row.focus_group_source = 'fallback';
+    notify(['tasks']);
+  }, MOCK_SORT_MS);
+}
 
 const islandProjects = [
   { id: 'fp-1', name: '3D Zpyral', milestones: [] },
@@ -174,9 +193,11 @@ window.api = {
         const row = {
           id: `task-${taskSeq += 1}`, title: input.title, description: input.description || '',
           status: input.status || 'pending', priority: input.priority || 'normal',
+          focus_group_id: input.focusGroupId || null, focus_group_source: input.focusGroupId ? 'manual' : null,
           revision: 1, due_at: input.dueAt || null, subtasks: [], taskLog: [],
         };
         tasksRows.push(row);
+        if (!row.focus_group_id) sortSoon(row);
         notify(['tasks']);
         return { row };
       },
@@ -186,19 +207,76 @@ window.api = {
         notify(['tasks']);
         return { row };
       },
+      setFocusGroup: async (id, focusGroupId) => {
+        const row = tasksRows.find((entry) => entry.id === id);
+        if (row) Object.assign(row, { focus_group_id: focusGroupId, focus_group_source: 'manual' });
+        notify(['tasks']);
+        return { row };
+      },
+      archive: async (id) => {
+        const index = tasksRows.findIndex((entry) => entry.id === id);
+        const [row] = index === -1 ? [] : tasksRows.splice(index, 1);
+        notify(['tasks']);
+        return { row };
+      },
       steps: {
         create: async (parentId, input) => {
           const parent = tasksRows.find((entry) => entry.id === parentId);
-          const row = { id: `st-${taskSeq += 1}`, title: input.title, status: input.status || 'pending', priority: 'medium' };
+          const row = {
+            id: `st-${taskSeq += 1}`, parent_id: parentId, title: input.title,
+            status: input.status || 'pending', priority: 'medium', revision: 1,
+          };
           if (parent) parent.subtasks = [...(parent.subtasks || []), row];
           notify(['tasks']);
           return { row };
+        },
+        update: async (stepId, revision, patch) => {
+          const row = tasksRows.flatMap((task) => task.subtasks || []).find((step) => step.id === stepId);
+          if (row) Object.assign(row, patch);
+          notify(['tasks']);
+          return { row };
+        },
+        archive: async (stepId) => {
+          tasksRows.forEach((task) => {
+            task.subtasks = (task.subtasks || []).filter((step) => step.id !== stepId);
+          });
+          notify(['tasks']);
+          return { row: null };
+        },
+      },
+      focusGroups: {
+        list: async () => focusGroups.map((group) => ({ ...group })),
+        create: async (input) => {
+          const row = {
+            id: `fg-${groupSeq += 1}`, name: input.name, color: input.color,
+            position: focusGroups.length, visible: true, is_fallback: false, revision: 1,
+          };
+          focusGroups.push(row);
+          notify(['focusGroups']);
+          return { row };
+        },
+        update: async (id, revision, patch) => {
+          const row = focusGroups.find((group) => group.id === id);
+          if (row) Object.assign(row, patch, { revision: row.revision + 1 });
+          notify(['focusGroups']);
+          return { row };
+        },
+        archive: async (id) => {
+          const fallback = focusGroups.find((group) => group.is_fallback);
+          const index = focusGroups.findIndex((group) => group.id === id && !group.is_fallback);
+          if (index === -1) throw new Error('This group cannot be deleted');
+          const [row] = focusGroups.splice(index, 1);
+          const moved = tasksRows.filter((task) => task.focus_group_id === id);
+          moved.forEach((task) => Object.assign(task, { focus_group_id: fallback.id, focus_group_source: 'fallback' }));
+          notify(['focusGroups', 'tasks']);
+          return { row, movedTasks: moved.length, fallbackGroupId: fallback.id };
         },
       },
     },
     placements: {
       list: async (filters = {}) => placements
         .filter((row) => !filters.id || row.id === filters.id)
+        .filter((row) => !filters.dateFrom || (row.occurrence_date >= filters.dateFrom && row.occurrence_date <= filters.dateTo))
         .map((row) => ({ ...row })),
       create: async (input) => {
         const task = tasksRows.find((row) => row.id === input.refId);

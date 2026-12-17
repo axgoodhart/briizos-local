@@ -47,8 +47,7 @@ function QuickAgent({ island, onPick }) {
   const [asking, setAsking] = useState(false);
   const live = island.cards.find((c) => c.kind === 'agent' && c.data.taskId && getState().tasks[c.data.taskId]?.status !== 'completed');
   if (live) {
-    return <button type="button" className="fo-stack__fact" onClick={() => onPick(island, live.id)}>QUICK AGENT? <b>[{live.data.goal}]</b></button>;
-  }
+    return <button type="button" className="fo-stack__fact" onClick={() => onPick(island, live.id)}>QUICK AGENT?<br /><b>[{live.data.goal}]</b></button>;  }
   if (asking) {
     return (
       <input

@@ -446,7 +446,11 @@ function scheduleRange(timeRange) {
   return { dateFrom: shiftedDateYmd(0), dateTo: shiftedDateYmd(0) };
 }
 
-function compactTask(task, { includeLog = false } = {}) {
+function focusGroupNames() {
+  return new Map(localDataService.listTaskFocusGroups().map((group) => [group.id, group.name]));
+}
+
+function compactTask(task, { includeLog = false, groupNames = focusGroupNames() } = {}) {
   const subtasks = (task.subtasks || []).map((step) => ({
     id: step.id,
     title: step.title,
@@ -464,6 +468,7 @@ function compactTask(task, { includeLog = false } = {}) {
     due_at: isoOrNull(task.due_at),
     project_id: task.project_id || null,
     island_project_id: task.island_project_id || null,
+    focus_group: groupNames.get(task.focus_group_id) || null, // null while it waits to be sorted
     source_key: task.source_key || null,
     automated: !!task.automated,
     created_at: isoOrNull(task.created_at),
@@ -583,7 +588,8 @@ const briizos_list_tasks = makeDataReadTool({
     if (input.island_project_id) filters.islandProjectId = input.island_project_id;
     let tasks = localDataService.listTasksDetailed(filters);
     if (input.priority) tasks = tasks.filter((task) => task.priority === input.priority);
-    const payload = tasks.map((task) => compactTask(task));
+    const groupNames = focusGroupNames();
+    const payload = tasks.map((task) => compactTask(task, { groupNames }));
     return { rows: payload.length, payload };
   },
 });
@@ -1103,25 +1109,41 @@ const str_replace = tool(
 
     const filePath = input.path || input.file_path;
     if (!filePath) return 'Error: path or file_path is required';
+    const patch = input.unified_diff;
     const oldText = input.old_str ?? input.old_string;
     const newText = input.new_str ?? input.new_string;
-    if (typeof oldText !== 'string' || oldText.length === 0) return 'Error: old_str is required';
-    if (typeof newText !== 'string') return 'Error: new_str is required';
+    if (!patch && (typeof oldText !== 'string' || !oldText)) return 'Error: old_str or unified_diff is required';
+    if (!patch && typeof newText !== 'string') return 'Error: new_str is required';
 
     const readResult = await callRendererTool('agentReadFile', { path: filePath }, threadIdFrom(config));
     if (!readResult?.success || typeof readResult.content !== 'string') {
       return readResult?.message || readResult?.error || `Error: could not read ${filePath}`;
     }
 
-    const occurrences = readResult.content.split(oldText).length - 1;
-    if (occurrences === 0) return `Error: old_str was not found in ${filePath}`;
-    if (occurrences > 1) return `Error: old_str appears ${occurrences} times in ${filePath}; provide a more specific replacement.`;
+    let content;
+    if (patch) {
+      // Only the confirmed path is writable. Never use filenames from diff headers.
+      const { applyPatch, parsePatch } = require('diff');
+      try {
+        const patches = parsePatch(patch);
+        if (patches.length !== 1 || !patches[0].hunks.length) return 'Error: supply a unified diff for one file.';
+        content = applyPatch(readResult.content, patches[0], { fuzzFactor: 0 });
+        if (content === false) return 'Error: the patch no longer matches this file. Read the file again.';
+      } catch (error) {
+        return 'Error: invalid unified diff. ' + error.message;
+      }
+    } else {
+      const occurrences = readResult.content.split(oldText).length - 1;
+      if (occurrences === 0) return `Error: old_str was not found in ${filePath}`;
+      if (occurrences > 1) return `Error: old_str appears ${occurrences} times in ${filePath}; provide a more specific replacement.`;
+      content = readResult.content.replace(oldText, () => newText);
+    }
 
     const result = await callRendererTool(
       'agentWriteFile',
       {
         path: filePath,
-        content: readResult.content.replace(oldText, newText),
+        content,
         opId: input.opId,
         ...(decision.confirmed ? { [GRAPH_CONFIRMED_KEY]: true } : {}),
       },
@@ -1131,10 +1153,11 @@ const str_replace = tool(
   },
   {
     name: 'str_replace',
-    description: 'Replace one exact string occurrence in a file. Destructive - gated.',
+    description: 'Apply a single-file unified_diff or replace one exact old_str with new_str at the supplied path. Destructive - gated.',
     schema: z.object({
       path: z.string().optional(),
       file_path: z.string().optional(),
+      unified_diff: z.string().optional(),
       old_str: z.string().optional(),
       old_string: z.string().optional(),
       new_str: z.string().optional(),
