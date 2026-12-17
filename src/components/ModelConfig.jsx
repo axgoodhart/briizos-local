@@ -54,38 +54,60 @@ function Choice({ label, options, value, onChange, tier = false }) {
   );
 }
 
-function PromptTemplates({ templates, prompt, onChange, onPick, onBack }) {
+function PromptTemplates({ templates, prompt, onChange, onPick, onBack, busy }) {
   const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const list = useRef(null);
   const taken = [...templates, ...BUILT_INS].some(item => item.name.toLowerCase() === name.trim().toLowerCase());
-  function save() {
-    const next = { name: name.trim(), prompt };
-    onChange([next, ...templates]);
-    setName('');
-    logger.info('chat.config', 'Added the current prompt to the template chooser.');
+  async function update(next) {
+    setError('');
+    try {
+      await onChange(next);
+      return true;
+    } catch (err) {
+      logger.error('chat.config', 'The template library could not be updated. The current prompt is unchanged.', { error: err.message });
+      setError('Couldn’t save templates. Try again.');
+      return false;
+    }
+  }
+  async function save(event) {
+    event.preventDefault();
+    if (busy || taken || !name.trim() || !prompt.trim()) return;
+    if (await update([{ name: name.trim(), prompt }, ...templates])) {
+      setName('');
+      requestAnimationFrame(() => {
+        if (!list.current) return;
+        list.current.scrollTop = 0;
+        list.current.querySelector('button')?.focus({ preventScroll: true });
+      });
+    }
   }
   function remove(item) {
     if (!window.confirm(`Delete the prompt template “${item.name}”?`)) return;
-    onChange(templates.filter(entry => entry !== item));
-    logger.info('chat.config', 'Removed a saved prompt template.');
+    update(templates.filter(entry => entry !== item));
   }
   return (
     <div className="mc-templates">
-      <button className="mc-action" onClick={onBack}>Back to prompt</button>
-      {[...templates, ...BUILT_INS].map(item => (
-        <div key={item.name} className="mc-template">
-          <button title={item.prompt} onClick={() => onPick(item.prompt)}>
-            <strong>{item.name}</strong><small>{item.prompt}</small>
-          </button>
-          {templates.includes(item) && <button className="mc-symbol" aria-label={`Delete ${item.name}`} onClick={() => remove(item)}>􀈑</button>}
-        </div>
-      ))}
+      <button className="mc-action" disabled={busy} onClick={onBack}>Back to prompt</button>
       {prompt.trim() && (
-        <div className="mc-save-template">
-          <input placeholder="Template name" aria-label="Template name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
-          <button disabled={!name.trim() || taken} onClick={save}>Save</button>
-          {taken && <small>Choose another name.</small>}
-        </div>
+        <form className="mc-save-template" onSubmit={save}>
+          <input placeholder="Name current prompt" aria-label="Name current prompt" maxLength={80}
+            readOnly={busy} value={name} onChange={e => setName(e.target.value)} />
+          <button type="submit" disabled={busy || !name.trim() || taken}>Save</button>
+          {taken && <small role="status">Choose another name.</small>}
+        </form>
       )}
+      {error && <small role="alert">{error}</small>}
+      <div ref={list} className="mc-template-list" role="region" aria-label="Prompt templates" tabIndex={0}>
+        {[...templates, ...BUILT_INS].map((item, index) => (
+          <div key={item.name} className="mc-template">
+            <button disabled={busy} title={item.prompt} onClick={() => onPick(item.prompt)}>
+              <strong>{item.name}</strong><small>{item.prompt}</small>
+            </button>
+            {index < templates.length && <button disabled={busy} className="mc-symbol" aria-label={`Delete ${item.name}`} onClick={() => remove(item)}>􀈑</button>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -95,7 +117,7 @@ export default function ModelConfig({ profile, preferences, onClose }) {
   const initial = useRef(preferences.forModel(name)).current;
   const [scope, setScope] = useState(initial.scope);
   const [draft, setDraft] = useState(initial.config || {});
-  const [templates, setTemplates] = useState(preferences.templates);
+  const [savingTemplates, setSavingTemplates] = useState(false);
   const [chooser, setChooser] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [previous, setPrevious] = useState(null);
@@ -173,13 +195,22 @@ export default function ModelConfig({ profile, preferences, onClose }) {
     }
   }
 
+  async function saveTemplates(next) {
+    setSavingTemplates(true);
+    try {
+      await preferences.saveTemplates(next);
+    } finally {
+      setSavingTemplates(false);
+    }
+  }
+
   async function close(all = false) {
-    if (saving) return;
+    if (saving || savingTemplates) return;
     if (!all && chooser) { setChooser(false); return; }
     if (!all && expanded) { setExpanded(false); return; }
     if (generating && !window.confirm('Close and ignore the incoming prompt?')) return;
     const changed = scope !== initial.scope || JSON.stringify(draft) !== JSON.stringify(initial.config || {});
-    if (!changed && templates === preferences.templates) { onClose(); return; }
+    if (!changed) { onClose(); return; }
     const config = { ...draft };
     for (const [key, [field, label, example, valid]] of Object.entries(RESOURCES)) {
       if (!draft[key]) {
@@ -199,7 +230,7 @@ export default function ModelConfig({ profile, preferences, onClose }) {
     }
     setSaving(true);
     try {
-      await preferences.apply(name, scope, changed ? config : null, templates);
+      await preferences.apply(name, scope, config);
       onClose();
     } catch (err) {
       logger.error('chat.config', 'The model settings could not be saved. Your edits are still open.', { model: name, error: err.message });
@@ -260,7 +291,7 @@ export default function ModelConfig({ profile, preferences, onClose }) {
           </div>}
           <section className="mc-prompt">
             <h3>{chooser ? 'Templates' : 'Prompt'}</h3>
-            {chooser ? <PromptTemplates templates={templates} prompt={prompt} onChange={setTemplates}
+            {chooser ? <PromptTemplates templates={preferences.templates} prompt={prompt} onChange={saveTemplates} busy={savingTemplates}
               onBack={() => setChooser(false)} onPick={text => {
                 replacePrompt(text);
                 logger.info('chat.config', 'Applied a prompt template in the editor.');

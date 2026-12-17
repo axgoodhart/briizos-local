@@ -39,15 +39,19 @@ export function useChatModelPreferences() {
     return { scope: 'session', config: null };
   }
 
-  async function apply(name, scope, config, templates) {
+  async function saveTemplates(templates) {
     if (!ready || loadError) throw new Error(loadError || 'Chat preferences are still loading.');
-    const next = { ...saved, models: { ...saved.models }, templates };
-    if (!config) {
-      await window.api.localData.settings.set(KEY, next);
-      setSaved(next);
-      logger.info('chat.config', 'Saved the prompt template library on this computer.');
-      return;
-    }
+    const next = { ...saved, templates };
+    await window.api.localData.settings.set(KEY, next);
+    setSaved(next);
+    logger.info('chat.config', templates.length > saved.templates.length
+      ? 'Saved the current prompt as a named template on this computer.'
+      : 'Removed the selected prompt template from this computer.');
+  }
+
+  async function apply(name, scope, config) {
+    if (!ready || loadError) throw new Error(loadError || 'Chat preferences are still loading.');
+    const next = { ...saved, models: { ...saved.models } };
     const session = { ...temporary };
     delete session[name];
     delete next.models[name];
@@ -64,8 +68,8 @@ export function useChatModelPreferences() {
     logger.info('chat.config', scope === 'shared'
       ? 'Saved shared chat preferences. Individually saved models keep their settings.'
       : scope === 'model' ? 'Saved chat preferences for this model.' : 'Applied chat preferences for this session.',
-    { model: name, scope, savedToDisk: persist, promptLength: config?.prompt?.length || 0, templates: templates.length });
+    { model: name, scope, savedToDisk: persist, promptLength: config?.prompt?.length || 0 });
   }
 
-  return { forModel, apply, templates: saved.templates, ready, loadError };
+  return { forModel, apply, saveTemplates, templates: saved.templates, ready, loadError };
 }
