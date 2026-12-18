@@ -34541,9 +34541,13 @@ backdrop-filter:blur(10px);
     display: flex;
     flex-direction: column;
     height: var(--mc-height);
-    border: 2px solid #484a46;
+    border: 1px solid rgba(255,255,255,.68);
+    overflow:scroll;
+    scrollbar-width:none;
     background: #353633;
-    box-shadow: 0 9px 28px #0007;
+    border-radius: var(--ui-border-radius);
+    corner-shape:var(--ui-corner-shape);
+    box-shadow: 0 9px 18px rgba(255,255,255,.4);
 }
 .mc-header {
     display: flex;
@@ -34563,6 +34567,7 @@ backdrop-filter:blur(10px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-family:var(--ui-font-family);
 }
 .model-config :is(button, input, textarea, select) {
     margin: 0;
