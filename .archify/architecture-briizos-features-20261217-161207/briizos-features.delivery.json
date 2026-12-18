@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "bebe3292-0da5-45da-9833-b03fb2e9c989",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/alex/Documents/Cufolio/briizOS/briizOS.local/.archify/architecture-briizos-features-20261217-161207/candidate.json",
+  "output": "/Users/alex/Documents/Cufolio/briizOS/briizOS.local/.archify/architecture-briizos-features-20261217-161207/briizos-features.html",
+  "specification": {
+    "sha256": "07691745dee112c068fb0256b0a0b3a92c3bd55d4e939431a8749a414f96f795",
+    "bytes": 29300
+  },
+  "artifact": {
+    "sha256": "329f2d19e7afd6166f54d26aa7bcfce2e9fa90342914e6d39feb673f32437528",
+    "bytes": 838191
+  }
+}

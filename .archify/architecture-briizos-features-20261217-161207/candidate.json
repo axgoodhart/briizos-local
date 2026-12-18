@@ -1,0 +1,1421 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "briizOS · Feature map",
+    "locale": "en",
+    "output": ".archify/architecture-briizos-features-20261217-161207/briizos-features.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/axgoodhart/briizos-local.git",
+      "revision": "a94f9776105c932808222c4caa075c7e6baf423f"
+    },
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "frontend": {
+          "label": "Workspace"
+        },
+        "security": {
+          "label": "Access and settings"
+        },
+        "database": {
+          "label": "Files and records"
+        },
+        "backend": {
+          "label": "AI assistance"
+        },
+        "cloud": {
+          "label": "Cloud"
+        },
+        "messagebus": {
+          "label": "Conversation"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "arrival",
+        "label": "First launch",
+        "focus": [
+          "entry",
+          "account",
+          "desktop",
+          "grid",
+          "files",
+          "chats",
+          "tasks",
+          "control"
+        ],
+        "note": "Continue offline to try the workspace. The middle panel needs a model to answer a message."
+      },
+      {
+        "id": "discovery",
+        "label": "Beyond the dock",
+        "focus": [
+          "control",
+          "more",
+          "journals",
+          "exec",
+          "islands",
+          "desks",
+          "notefalls",
+          "style"
+        ],
+        "note": "Open the Control Bar to find these tools. Pin any favorite with +."
+      },
+      {
+        "id": "make",
+        "label": "Make it yours",
+        "focus": [
+          "desktop",
+          "system",
+          "themes",
+          "grid",
+          "control",
+          "pinned",
+          "canvases",
+          "widget",
+          "extras",
+          "media",
+          "stickies"
+        ],
+        "note": "Edit a theme, rearrange the dock or make a tool from your own HTML."
+      },
+      {
+        "id": "ideas",
+        "label": "Ideas and projects",
+        "focus": [
+          "control",
+          "pinned",
+          "storm",
+          "details",
+          "more",
+          "islands",
+          "desks",
+          "calendar",
+          "schedule",
+          "journals",
+          "exec"
+        ],
+        "note": "Drag across an empty desk to make an island. In Calendar, use Add from your work to schedule a project or milestone."
+      },
+      {
+        "id": "permissions",
+        "label": "AI and permissions",
+        "focus": [
+          "system",
+          "briizy",
+          "chats",
+          "tasks",
+          "auto",
+          "style",
+          "islands",
+          "tags",
+          "notefalls",
+          "capture",
+          "textai",
+          "private",
+          "exec"
+        ],
+        "note": "Choose task permissions and opt in to screen memory separately. Islands can use a connected model to tag files automatically."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "account",
+      "type": "cloud",
+      "label": "Cloud recovery",
+      "sublabel": "Restore saved work",
+      "icon": "cloud",
+      "sources": [
+        {
+          "path": "src/components/LoginOverlay.jsx",
+          "line": 148,
+          "end_line": 159
+        },
+        {
+          "path": "src/context/AuthContext.jsx",
+          "line": 79,
+          "end_line": 106
+        }
+      ],
+      "pos": [
+        28,
+        33
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "entry",
+      "type": "security",
+      "label": "First launch",
+      "sublabel": "Sign in or work offline",
+      "icon": "person",
+      "sources": [
+        {
+          "path": "src/components/LoginOverlay.jsx",
+          "line": 105,
+          "end_line": 159
+        },
+        {
+          "path": "src/App.jsx",
+          "line": 1792,
+          "end_line": 1794
+        }
+      ],
+      "tag": "START",
+      "pos": [
+        268,
+        33
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "desktop",
+      "type": "frontend",
+      "label": "briizOS",
+      "sublabel": "Grid or floating windows",
+      "icon": "frontend",
+      "sources": [
+        {
+          "path": "src/App.jsx",
+          "line": 1527,
+          "end_line": 1556
+        },
+        {
+          "path": "src/App.jsx",
+          "line": 1765,
+          "end_line": 1794
+        },
+        {
+          "path": "src/components/shell/ShellModeSwitch.jsx",
+          "line": 5,
+          "end_line": 14
+        }
+      ],
+      "pos": [
+        508,
+        33
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "system",
+      "type": "security",
+      "label": "System",
+      "sublabel": "Models, memory, permissions",
+      "icon": "security",
+      "sources": [
+        {
+          "path": "src/components/overlays/DashboardOverlay.jsx",
+          "line": 1750,
+          "end_line": 1759
+        },
+        {
+          "path": "src/components/overlays/DashboardOverlay.jsx",
+          "line": 537,
+          "end_line": 566
+        },
+        {
+          "path": "src/App.jsx",
+          "line": 1765,
+          "end_line": 1782
+        }
+      ],
+      "pos": [
+        748,
+        33
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "themes",
+      "type": "frontend",
+      "label": "Theme Studio",
+      "sublabel": "Edit colors and fonts",
+      "icon": "active",
+      "sources": [
+        {
+          "path": "src/components/overlays/DashboardOverlay.jsx",
+          "line": 1483,
+          "end_line": 1496
+        },
+        {
+          "path": "src/components/theme-studio/ThemeStudio.jsx",
+          "line": 61,
+          "end_line": 67
+        },
+        {
+          "path": "src/components/theme-studio/ThemeStudio.jsx",
+          "line": 217,
+          "end_line": 303
+        }
+      ],
+      "pos": [
+        988,
+        33
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "files",
+      "type": "database",
+      "label": "Sources",
+      "sublabel": "Local files and GitHub",
+      "icon": "briefcase",
+      "sources": [
+        {
+          "path": "src/components/SourcesPanel.jsx",
+          "line": 604,
+          "end_line": 631
+        },
+        {
+          "path": "src/components/SourcesPanel.jsx",
+          "line": 679,
+          "end_line": 700
+        },
+        {
+          "path": "src/hooks/useLayout.js",
+          "line": 17,
+          "end_line": 26
+        }
+      ],
+      "pos": [
+        28,
+        145
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "chats",
+      "type": "messagebus",
+      "label": "Chats",
+      "sublabel": "Use ChatGPT or an API key",
+      "icon": "messagebus",
+      "sources": [
+        {
+          "path": "src/components/InteractionPanel.jsx",
+          "line": 1027,
+          "end_line": 1035
+        },
+        {
+          "path": "src/components/InteractionPanel.jsx",
+          "line": 299,
+          "end_line": 317
+        },
+        {
+          "path": "src/components/InteractionPanel.jsx",
+          "line": 174,
+          "end_line": 188
+        }
+      ],
+      "tag": "AI",
+      "pos": [
+        268,
+        145
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "grid",
+      "type": "frontend",
+      "label": "Grid",
+      "sublabel": "Sources, Chats and Tasks",
+      "icon": "frontend",
+      "sources": [
+        {
+          "path": "src/hooks/useLayout.js",
+          "line": 17,
+          "end_line": 26
+        },
+        {
+          "path": "src/hooks/useShellMode.js",
+          "line": 16,
+          "end_line": 22
+        },
+        {
+          "path": "src/App.jsx",
+          "line": 1372,
+          "end_line": 1397
+        }
+      ],
+      "tag": "DEFAULT",
+      "pos": [
+        508,
+        145
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "tasks",
+      "type": "frontend",
+      "label": "Tasks",
+      "sublabel": "Focus Groups and Today",
+      "icon": "flag",
+      "sources": [
+        {
+          "path": "src/components/TasksPanel.jsx",
+          "line": 344,
+          "end_line": 359
+        },
+        {
+          "path": "src/components/TasksPanel.jsx",
+          "line": 74,
+          "end_line": 97
+        },
+        {
+          "path": "src/hooks/useLayout.js",
+          "line": 17,
+          "end_line": 26
+        }
+      ],
+      "pos": [
+        748,
+        145
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "auto",
+      "type": "backend",
+      "label": "Task automation",
+      "sublabel": "Set agent permissions",
+      "icon": "security",
+      "sources": [
+        {
+          "path": "src/components/TasksPanel.jsx",
+          "line": 162,
+          "end_line": 176
+        },
+        {
+          "path": "src/hooks/useTaskAutomation.js",
+          "line": 4,
+          "end_line": 25
+        },
+        {
+          "path": "src/hooks/useTaskAutomation.js",
+          "line": 174,
+          "end_line": 193
+        }
+      ],
+      "tag": "APPROVAL",
+      "pos": [
+        988,
+        145
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "logs",
+      "type": "database",
+      "label": "Activity log",
+      "sublabel": "Filter events and warnings",
+      "icon": "clock",
+      "sources": [
+        {
+          "path": "src/components/SourcesPanel.jsx",
+          "line": 521,
+          "end_line": 539
+        },
+        {
+          "path": "src/components/SourcesPanel.jsx",
+          "line": 567,
+          "end_line": 586
+        },
+        {
+          "path": "src/components/SourcesPanel.jsx",
+          "line": 828,
+          "end_line": 890
+        }
+      ],
+      "pos": [
+        28,
+        257
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "briizy",
+      "type": "messagebus",
+      "label": "Briizy",
+      "sublabel": "Ask your companion",
+      "icon": "person",
+      "sources": [
+        {
+          "path": "src/App.jsx",
+          "line": 703,
+          "end_line": 719
+        },
+        {
+          "path": "src/components/InteractionPanel.jsx",
+          "line": 174,
+          "end_line": 188
+        },
+        {
+          "path": "src/components/controlbar/ControlBar.jsx",
+          "line": 321,
+          "end_line": 349
+        }
+      ],
+      "pos": [
+        268,
+        257
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "control",
+      "type": "frontend",
+      "label": "Control Bar",
+      "sublabel": "Launch apps or pin tools",
+      "icon": "frontend",
+      "sources": [
+        {
+          "path": "src/App.jsx",
+          "line": 1267,
+          "end_line": 1303
+        },
+        {
+          "path": "src/App.jsx",
+          "line": 1527,
+          "end_line": 1556
+        },
+        {
+          "path": "src/components/controlbar/ControlBar.jsx",
+          "line": 382,
+          "end_line": 409
+        }
+      ],
+      "pos": [
+        508,
+        257
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "calendar",
+      "type": "frontend",
+      "label": "Calendar",
+      "sublabel": "Tasks and milestones",
+      "icon": "calendar",
+      "sources": [
+        {
+          "path": "src/components/overlays/CalendarModal.jsx",
+          "line": 406,
+          "end_line": 426
+        },
+        {
+          "path": "src/components/calendar/AddFromPicker.jsx",
+          "line": 35,
+          "end_line": 44
+        },
+        {
+          "path": "src/components/calendar/AddFromPicker.jsx",
+          "line": 63,
+          "end_line": 103
+        }
+      ],
+      "pos": [
+        748,
+        257
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "schedule",
+      "type": "database",
+      "label": "Time blocks",
+      "sublabel": "Duration and repeats",
+      "icon": "clock",
+      "sources": [
+        {
+          "path": "src/components/calendar/AddFromPicker.jsx",
+          "line": 24,
+          "end_line": 32
+        },
+        {
+          "path": "src/components/calendar/AddFromPicker.jsx",
+          "line": 89,
+          "end_line": 103
+        }
+      ],
+      "pos": [
+        988,
+        257
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "organizer",
+      "type": "frontend",
+      "label": "Organizer",
+      "sublabel": "Items, projects and timers",
+      "icon": "briefcase",
+      "sources": [
+        {
+          "path": "src/App.jsx",
+          "line": 735,
+          "end_line": 744
+        },
+        {
+          "path": "src/components/overlays/OrganizerModal.jsx",
+          "line": 186,
+          "end_line": 205
+        }
+      ],
+      "pos": [
+        28,
+        369
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "pinned",
+      "type": "frontend",
+      "label": "Header dock",
+      "sublabel": "Drag to reorder",
+      "icon": "frontend",
+      "sources": [
+        {
+          "path": "src/components/controlbar/dockPreferences.js",
+          "line": 34,
+          "end_line": 45
+        },
+        {
+          "path": "src/components/controlbar/ControlBar.jsx",
+          "line": 353,
+          "end_line": 377
+        },
+        {
+          "path": "src/App.jsx",
+          "line": 1548,
+          "end_line": 1556
+        }
+      ],
+      "pos": [
+        268,
+        369
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "more",
+      "type": "frontend",
+      "label": "More apps",
+      "sublabel": "Pin favorites with +",
+      "icon": "start",
+      "sources": [
+        {
+          "path": "src/components/controlbar/dockPreferences.js",
+          "line": 15,
+          "end_line": 45
+        },
+        {
+          "path": "src/components/controlbar/ControlBar.jsx",
+          "line": 231,
+          "end_line": 235
+        },
+        {
+          "path": "src/components/controlbar/ControlBar.jsx",
+          "line": 396,
+          "end_line": 409
+        }
+      ],
+      "pos": [
+        748,
+        369
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "style",
+      "type": "backend",
+      "label": "Stylofact",
+      "sublabel": "Guide + quotes to AI draft",
+      "icon": "messagebus",
+      "sources": [
+        {
+          "path": "src/components/stylofact/StylofactPanel.jsx",
+          "line": 239,
+          "end_line": 255
+        },
+        {
+          "path": "src/components/stylofact/StylofactPanel.jsx",
+          "line": 468,
+          "end_line": 489
+        },
+        {
+          "path": "src/components/stylofact/StylofactPanel.jsx",
+          "line": 514,
+          "end_line": 523
+        }
+      ],
+      "tag": "AI",
+      "pos": [
+        988,
+        369
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "storm",
+      "type": "frontend",
+      "label": "briiZtorm",
+      "sublabel": "Explore projects in 3D",
+      "icon": "active",
+      "sources": [
+        {
+          "path": "src/App.jsx",
+          "line": 735,
+          "end_line": 738
+        },
+        {
+          "path": "src/components/overlays/BriiztormOverlay.jsx",
+          "line": 81,
+          "end_line": 88
+        }
+      ],
+      "pos": [
+        28,
+        495
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "canvases",
+      "type": "frontend",
+      "label": "Canvases",
+      "sublabel": "Mini-apps from code or URLs",
+      "icon": "frontend",
+      "sources": [
+        {
+          "path": "src/components/canvases/NewCanvasFlow.jsx",
+          "line": 123,
+          "end_line": 145
+        },
+        {
+          "path": "src/components/canvases/NewCanvasFlow.jsx",
+          "line": 263,
+          "end_line": 300
+        },
+        {
+          "path": "src/components/controlbar/ControlBar.jsx",
+          "line": 727,
+          "end_line": 742
+        }
+      ],
+      "pos": [
+        412,
+        495
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "journals",
+      "type": "frontend",
+      "label": "Journals",
+      "sublabel": "Open a template or a blank book",
+      "icon": "briefcase",
+      "sources": [
+        {
+          "path": "src/App.jsx",
+          "line": 1384,
+          "end_line": 1393
+        },
+        {
+          "path": "src/components/journals/templates.js",
+          "line": 25,
+          "end_line": 46
+        },
+        {
+          "path": "src/components/journals/JournalPanel.jsx",
+          "line": 244,
+          "end_line": 254
+        }
+      ],
+      "pos": [
+        604,
+        495
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "islands",
+      "type": "frontend",
+      "label": "Islands",
+      "sublabel": "Drag to make a project",
+      "icon": "briefcase",
+      "sources": [
+        {
+          "path": "src/components/islands/DeskView.jsx",
+          "line": 178,
+          "end_line": 183
+        },
+        {
+          "path": "src/components/islands/cards/index.jsx",
+          "line": 12,
+          "end_line": 23
+        },
+        {
+          "path": "src/components/islands/store.js",
+          "line": 1184,
+          "end_line": 1196
+        }
+      ],
+      "pos": [
+        796,
+        495
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "notefalls",
+      "type": "frontend",
+      "label": "Notefalls",
+      "sublabel": "Post text and images",
+      "icon": "clock",
+      "sources": [
+        {
+          "path": "src/components/notefalls/NotefallsPanel.jsx",
+          "line": 156,
+          "end_line": 207
+        },
+        {
+          "path": "src/components/notefalls/NotefallsPanel.jsx",
+          "line": 825,
+          "end_line": 852
+        },
+        {
+          "path": "src/App.jsx",
+          "line": 759,
+          "end_line": 761
+        }
+      ],
+      "pos": [
+        988,
+        495
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "extras",
+      "type": "frontend",
+      "label": "Notes",
+      "sublabel": "Write in a note drawer",
+      "icon": "active",
+      "sources": [
+        {
+          "path": "src/App.jsx",
+          "line": 1696,
+          "end_line": 1709
+        },
+        {
+          "path": "src/components/notes/NotesWidget.jsx",
+          "line": 509,
+          "end_line": 531
+        }
+      ],
+      "pos": [
+        220,
+        495
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "widget",
+      "type": "frontend",
+      "label": "Widgetbar",
+      "sublabel": "Keep mini-apps handy",
+      "icon": "frontend",
+      "sources": [
+        {
+          "path": "src/App.jsx",
+          "line": 965,
+          "end_line": 1007
+        },
+        {
+          "path": "src/components/canvases/CanvasCard.jsx",
+          "line": 5,
+          "end_line": 11
+        }
+      ],
+      "pos": [
+        412,
+        607
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "exec",
+      "type": "frontend",
+      "label": "Execubriiz",
+      "sublabel": "Entries and a working board",
+      "icon": "flag",
+      "sources": [
+        {
+          "path": "src/components/journals/templates.js",
+          "line": 25,
+          "end_line": 30
+        },
+        {
+          "path": "src/components/journals/ExecubriizView.jsx",
+          "line": 198,
+          "end_line": 205
+        },
+        {
+          "path": "src/components/journals/JournalPanel.jsx",
+          "line": 465,
+          "end_line": 470
+        }
+      ],
+      "pos": [
+        604,
+        607
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "desks",
+      "type": "database",
+      "label": "Desks",
+      "sublabel": "By tag, activity or due date",
+      "icon": "briefcase",
+      "sources": [
+        {
+          "path": "src/components/islands/catalog.js",
+          "line": 68,
+          "end_line": 77
+        },
+        {
+          "path": "src/components/islands/store.js",
+          "line": 583,
+          "end_line": 613
+        },
+        {
+          "path": "src/components/islands/store.js",
+          "line": 1127,
+          "end_line": 1149
+        }
+      ],
+      "pos": [
+        796,
+        607
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "capture",
+      "type": "security",
+      "label": "Screen memory",
+      "sublabel": "Search past windows locally",
+      "icon": "security",
+      "sources": [
+        {
+          "path": "src/hooks/useBriizyCapture.js",
+          "line": 85,
+          "end_line": 106
+        },
+        {
+          "path": "src/components/notefalls/NotefallsPanel.jsx",
+          "line": 298,
+          "end_line": 362
+        }
+      ],
+      "tag": "OPT IN",
+      "pos": [
+        988,
+        607
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "tags",
+      "type": "backend",
+      "label": "Automatic tags",
+      "sublabel": "AI may read file excerpts",
+      "icon": "active",
+      "sources": [
+        {
+          "path": "src/components/islands/store.js",
+          "line": 1190,
+          "end_line": 1196
+        },
+        {
+          "path": "src/components/islands/store.js",
+          "line": 1525,
+          "end_line": 1589
+        },
+        {
+          "path": "electron/island-ai.js",
+          "line": 169,
+          "end_line": 195
+        }
+      ],
+      "tag": "MODEL NEEDED",
+      "pos": [
+        796,
+        719
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "textai",
+      "type": "backend",
+      "label": "Text analysis",
+      "sublabel": "Share screen text with AI",
+      "icon": "messagebus",
+      "sources": [
+        {
+          "path": "src/components/notefalls/NotefallsPanel.jsx",
+          "line": 333,
+          "end_line": 357
+        },
+        {
+          "path": "src/hooks/useBriizyCapture.js",
+          "line": 100,
+          "end_line": 108
+        }
+      ],
+      "tag": "SEPARATE CHOICE",
+      "pos": [
+        988,
+        719
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "media",
+      "pos": [
+        508,
+        369
+      ],
+      "size": [
+        160,
+        60
+      ],
+      "type": "frontend",
+      "label": "Media",
+      "sublabel": "Drop in music or video",
+      "icon": "active",
+      "sources": [
+        {
+          "path": "src/App.jsx",
+          "line": 1711,
+          "end_line": 1718
+        },
+        {
+          "path": "src/components/MediaPanel.jsx",
+          "line": 854,
+          "end_line": 880
+        },
+        {
+          "path": "src/components/MediaPanel.jsx",
+          "line": 905,
+          "end_line": 927
+        }
+      ]
+    },
+    {
+      "id": "details",
+      "pos": [
+        28,
+        607
+      ],
+      "size": [
+        160,
+        60
+      ],
+      "type": "database",
+      "label": "Project details",
+      "sublabel": "Priority, notes and links",
+      "icon": "briefcase",
+      "sources": [
+        {
+          "path": "public/apps/briiztorm/briiztorm2.html",
+          "line": 579,
+          "end_line": 640
+        }
+      ]
+    },
+    {
+      "id": "stickies",
+      "pos": [
+        220,
+        607
+      ],
+      "size": [
+        160,
+        60
+      ],
+      "type": "frontend",
+      "label": "Floating notes",
+      "sublabel": "Color, resize and dock",
+      "icon": "active",
+      "sources": [
+        {
+          "path": "src/components/notes/NotesWidget.jsx",
+          "line": 602,
+          "end_line": 660
+        }
+      ]
+    },
+    {
+      "id": "private",
+      "pos": [
+        604,
+        719
+      ],
+      "size": [
+        160,
+        60
+      ],
+      "type": "security",
+      "label": "Private draft",
+      "sublabel": "Exclude a draft from AI",
+      "icon": "security",
+      "sources": [
+        {
+          "path": "src/components/journals/ExecubriizView.jsx",
+          "line": 198,
+          "end_line": 205
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "entry-to-account",
+      "from": "entry",
+      "to": "account",
+      "label": "Sign in",
+      "variant": "security"
+    },
+    {
+      "id": "entry-to-desktop",
+      "from": "entry",
+      "to": "desktop",
+      "label": "Enter",
+      "variant": "emphasis"
+    },
+    {
+      "id": "desktop-to-system",
+      "from": "desktop",
+      "to": "system",
+      "label": "Settings"
+    },
+    {
+      "id": "system-to-themes",
+      "from": "system",
+      "to": "themes",
+      "label": "Edit look"
+    },
+    {
+      "id": "desktop-to-grid",
+      "from": "desktop",
+      "to": "grid",
+      "label": "First layout",
+      "variant": "emphasis"
+    },
+    {
+      "id": "files-to-chats",
+      "from": "files",
+      "to": "chats",
+      "label": "Add file"
+    },
+    {
+      "id": "grid-to-chats",
+      "from": "grid",
+      "to": "chats",
+      "label": "Center"
+    },
+    {
+      "id": "grid-to-tasks",
+      "from": "grid",
+      "to": "tasks",
+      "label": "Right"
+    },
+    {
+      "id": "tasks-to-auto",
+      "from": "tasks",
+      "to": "auto",
+      "label": "Automate",
+      "variant": "security"
+    },
+    {
+      "id": "files-to-logs",
+      "from": "files",
+      "to": "logs",
+      "label": "Inspect"
+    },
+    {
+      "id": "briizy-to-chats",
+      "from": "briizy",
+      "to": "chats",
+      "label": "Ask via Chats"
+    },
+    {
+      "id": "grid-to-control",
+      "from": "grid",
+      "to": "control",
+      "label": "In header",
+      "variant": "emphasis"
+    },
+    {
+      "id": "tasks-to-calendar",
+      "from": "tasks",
+      "to": "calendar",
+      "label": "Schedule"
+    },
+    {
+      "id": "calendar-to-schedule",
+      "from": "calendar",
+      "to": "schedule",
+      "label": "Set time"
+    },
+    {
+      "id": "control-to-pinned",
+      "from": "control",
+      "to": "pinned",
+      "label": "On the dock"
+    },
+    {
+      "id": "control-to-more",
+      "from": "control",
+      "to": "more",
+      "label": "Off the dock",
+      "variant": "emphasis"
+    },
+    {
+      "id": "pinned-to-organizer",
+      "from": "pinned",
+      "to": "organizer",
+      "label": "Sort"
+    },
+    {
+      "id": "more-to-style",
+      "from": "more",
+      "to": "style",
+      "label": "Write"
+    },
+    {
+      "id": "pinned-to-storm",
+      "from": "pinned",
+      "to": "storm"
+    },
+    {
+      "id": "pinned-to-canvases",
+      "from": "pinned",
+      "to": "canvases",
+      "label": "Build"
+    },
+    {
+      "id": "more-to-journals",
+      "from": "more",
+      "to": "journals"
+    },
+    {
+      "id": "more-to-islands",
+      "from": "more",
+      "to": "islands",
+      "label": "Collect"
+    },
+    {
+      "id": "more-to-notefalls",
+      "from": "more",
+      "to": "notefalls"
+    },
+    {
+      "id": "pinned-to-extras",
+      "from": "pinned",
+      "to": "extras"
+    },
+    {
+      "id": "canvases-to-widget",
+      "from": "canvases",
+      "to": "widget",
+      "label": "Display"
+    },
+    {
+      "id": "journals-to-exec",
+      "from": "journals",
+      "to": "exec",
+      "label": "Template"
+    },
+    {
+      "id": "islands-to-desks",
+      "from": "islands",
+      "to": "desks",
+      "label": "Arrange"
+    },
+    {
+      "id": "notefalls-to-capture",
+      "from": "notefalls",
+      "to": "capture",
+      "label": "Opt in",
+      "variant": "security"
+    },
+    {
+      "id": "islands-to-tags",
+      "from": "islands",
+      "to": "tags",
+      "label": "With AI",
+      "variant": "dashed"
+    },
+    {
+      "id": "capture-to-textai",
+      "from": "capture",
+      "to": "textai",
+      "label": "Allow text",
+      "variant": "security"
+    },
+    {
+      "id": "pinned-to-media",
+      "from": "pinned",
+      "to": "media",
+      "label": "Play"
+    },
+    {
+      "id": "storm-to-details",
+      "from": "storm",
+      "to": "details",
+      "label": "Select"
+    },
+    {
+      "id": "extras-to-stickies",
+      "from": "extras",
+      "to": "stickies",
+      "label": "Tear off"
+    },
+    {
+      "id": "exec-to-private",
+      "from": "exec",
+      "to": "private",
+      "label": "Private on",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Start without an account",
+      "items": [
+        "Choose Continue Offline to open the desktop.",
+        "Switch between Grid and Float to try both layouts.",
+        "Connect a model when you want a chat reply."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Find a tool quickly",
+      "items": [
+        "Hold Command and Shift while outside a text field.",
+        "F opens Islands, J opens Journals and L opens Notefalls.",
+        "K opens Canvases. G cycles the layout."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Know what gets shared",
+      "items": [
+        "Islands can send file excerpts to a configured model for tags.",
+        "Screen memory needs permission to record.",
+        "Sending recognized text to AI is a separate choice."
+      ]
+    }
+  ]
+}

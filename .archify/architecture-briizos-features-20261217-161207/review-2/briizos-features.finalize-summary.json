@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/alex/Documents/Cufolio/briizOS/briizOS.local/.archify/architecture-briizos-features-20261217-161207/candidate.json",
+    "sha256": "07691745dee112c068fb0256b0a0b3a92c3bd55d4e939431a8749a414f96f795",
+    "bytes": 29300
+  },
+  "artifact": {
+    "path": "/Users/alex/Documents/Cufolio/briizOS/briizOS.local/.archify/architecture-briizos-features-20261217-161207/briizos-features.html",
+    "sha256": "329f2d19e7afd6166f54d26aa7bcfce2e9fa90342914e6d39feb673f32437528",
+    "bytes": 838191
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/alex/Documents/Cufolio/briizOS/briizOS.local/.archify/architecture-briizos-features-20261217-161207/review-2/briizos-features.finalize.json",
+    "summaryReceipt": "/Users/alex/Documents/Cufolio/briizOS/briizOS.local/.archify/architecture-briizos-features-20261217-161207/review-2/briizos-features.finalize-summary.json",
+    "browserCheckReceipt": "/Users/alex/Documents/Cufolio/briizOS/briizOS.local/.archify/architecture-briizos-features-20261217-161207/review-2/briizos-features.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.0.1",
+    "availableVersion": "3.3.5",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.5",
+    "severity": "normal",
+    "checkedAt": "2026-12-18T00:14:40.556Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.0.1 → 3.3.5. A previous check at 2026-12-18T00:14:40.556Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.5. The installed Skill has not changed; ask to snooze or ignore this reminder.",
+    "eventKey": "archify@sha256:9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2542,
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "routesOverSuggestedBends": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [],
+      "detours": [
+        {
+          "relationship": {
+            "id": "control-to-pinned",
+            "from": "control",
+            "to": "pinned",
+            "label": "On the dock",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "bends": 3,
+          "stretch": 1
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "control → pinned needs 3 bends: move node control or pinned so they share a row or column with matching centers, or sit diagonally with a clear corner."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}
