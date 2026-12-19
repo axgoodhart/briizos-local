@@ -56,8 +56,12 @@ function exists(filePath) {
   try { fs.accessSync(filePath); return true; } catch { return false; }
 }
 
+function expandHome(value) {
+  return value.replace(/^~(?=$|\/)/, () => os.homedir());
+}
+
 async function canonicalProjectPath(input) {
-  const requested = path.resolve(String(input || '').replace(/^~(?=$|\/)/, os.homedir()));
+  const requested = path.resolve(expandHome(String(input || '')));
   let real;
   try { real = await fsp.realpath(requested); } catch {
     throw previewError('PROJECT_MISSING', 'The linked project folder is no longer available.', { projectPath: requested });
@@ -158,14 +162,15 @@ async function manualPlan(projectPath, launch) {
   if (!commandLine || commandLine.length > LAUNCH_VALUE_MAX) {
     throw previewError('LAUNCH_COMMAND_INVALID', 'The remembered start command is empty or too long.');
   }
-  const words = splitCommandLine(commandLine);
+  // Expand after splitting so the home path stays in one argument when shell-quoted.
+  const words = splitCommandLine(commandLine).map(expandHome);
   if (!words.length) throw previewError('LAUNCH_COMMAND_INVALID', 'The remembered start command is empty.');
   if (words.some((word) => ['&&', '||', '|', ';', '>', '>>', '<'].includes(word))) {
     throw previewError('LAUNCH_COMMAND_INVALID', 'The remembered start command must be one direct command.');
   }
   const projectStat = await fsp.stat(projectPath);
   const base = projectStat.isDirectory() ? projectPath : path.dirname(projectPath);
-  const requestedCwd = String(launch.cwd || base).replace(/^~(?=$|\/)/, os.homedir());
+  const requestedCwd = expandHome(String(launch.cwd || base));
   let cwd;
   try { cwd = await fsp.realpath(path.resolve(base, requestedCwd)); } catch {
     throw previewError('LAUNCH_FOLDER_MISSING', 'The remembered working folder is no longer available.');
@@ -467,7 +472,7 @@ async function startManaged(session, plan) {
   });
 
   logger.info('island.preview', 'Opening a local project for an Island Webview card', {
-    project: session.rootPath, framework: plan.framework, command: commandLine, port,
+    project: session.rootPath, framework: plan.framework, command: commandLine, cwd: plan.cwd, port,
   });
   const status = await waitForReady(session);
   session.rejectReady = null;
