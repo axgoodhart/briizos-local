@@ -33,3 +33,4 @@ electron/bin/
 electron/vendor/portkey-gateway.mjs
 electron/vendor/portkey-gateway.build.json
 vendor/portkey-gateway/node_modules/
+/.codeatlas/

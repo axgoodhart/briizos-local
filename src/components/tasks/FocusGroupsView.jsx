@@ -4,7 +4,7 @@ import { GLYPH } from '../islands/catalog';
 import { TASK_DRAG_TYPE } from './TaskItem';
 
 // ==== FOCUS GROUPS LAYOUT ====
-const COLUMN_MIN_WIDTH = 340; // px a group card needs before another column opens
+const COLUMN_MIN_WIDTH = 290; // px a group card needs before another column opens
 
 function useColumnCount(ref, wanted) {
   const [fits, setFits] = useState(1);

@@ -88,7 +88,7 @@ function PromptTemplates({ templates, prompt, onChange, onPick, onBack, busy }) 
   }
   return (
     <div className="mc-templates">
-      <button className="mc-action" disabled={busy} onClick={onBack}>Back to prompt</button>
+      <button className="mc-action template-exit" disabled={busy} onClick={onBack}>Back to prompt</button>
       {prompt.trim() && (
         <form className="mc-save-template" onSubmit={save}>
           <input placeholder="Name current prompt" aria-label="Name current prompt" maxLength={80}
@@ -134,25 +134,32 @@ export default function ModelConfig({ profile, preferences, onClose }) {
   const enabled = key => LOCAL.includes(key) ? localEnabled(key)
     : !!options.tools[key] && !!draft[key] && !(key === 'search' && noFunctions);
 
-  useLayoutEffect(() => {
-    const node = dialog.current;
-    const panel = node.closest('.chat-container');
-    const position = () => {
-      const rect = panel.getBoundingClientRect();
-      node.style.setProperty('--mc-x', (rect.left + rect.width / 2) + 'px');
-      node.style.setProperty('--mc-y', (rect.top + rect.height / 2) + 'px');
-    };
-    position();
-    const observer = new ResizeObserver(position);
-    observer.observe(panel);
-    window.addEventListener('resize', position);
-    node.showModal();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', position);
-      node.close();
-    };
-  }, []);
+useLayoutEffect(() => {
+  const node = dialog.current;
+  const panel = node.closest('.chat-container');
+
+  const position = () => {
+    const rect = panel.getBoundingClientRect();
+    node.style.setProperty('--mc-x', (rect.left + rect.width / 2) + 'px');
+    node.style.setProperty('--mc-y', (rect.top + rect.height / 2) + 'px');
+  };
+
+  position();
+
+  const observer = new ResizeObserver(position);
+  observer.observe(panel);
+  window.addEventListener('resize', position);
+
+  node.showModal();
+    node.style.setProperty('width', 'var(--mc-width)');
+  node.style.setProperty('opacity', 1);
+
+  return () => {
+    observer.disconnect();
+    window.removeEventListener('resize', position);
+    node.close();
+  };
+}, []);
 
   function change(key, value) {
     setDraft(current => ({ ...current, [key]: value }));
@@ -204,13 +211,19 @@ export default function ModelConfig({ profile, preferences, onClose }) {
     }
   }
 
+function dismiss() {
+    dialog.current.style.setProperty('width', 0);
+  dialog.current.style.setProperty('opacity', 0);
+  window.setTimeout(onClose, 250);
+}
+
   async function close(all = false) {
     if (saving || savingTemplates) return;
     if (!all && chooser) { setChooser(false); return; }
     if (!all && expanded) { setExpanded(false); return; }
     if (generating && !window.confirm('Close and ignore the incoming prompt?')) return;
     const changed = scope !== initial.scope || JSON.stringify(draft) !== JSON.stringify(initial.config || {});
-    if (!changed) { onClose(); return; }
+    if (!changed) { dismiss(); return; }
     const config = { ...draft };
     for (const [key, [field, label, example, valid]] of Object.entries(RESOURCES)) {
       if (!draft[key]) {
@@ -231,7 +244,7 @@ export default function ModelConfig({ profile, preferences, onClose }) {
     setSaving(true);
     try {
       await preferences.apply(name, scope, config);
-      onClose();
+      dismiss();
     } catch (err) {
       logger.error('chat.config', 'The model settings could not be saved. Your edits are still open.', { model: name, error: err.message });
       setError(err.message);
@@ -274,23 +287,8 @@ export default function ModelConfig({ profile, preferences, onClose }) {
         </header>
         <div className={expanded ? 'mc-body mc-expanded' : 'mc-body'}>
           {!expanded && <div className="mc-settings">
-            <Choice tier label="Service tier" options={options.serviceTier} value={selected('serviceTier')} onChange={v => change('serviceTier', v)} />
-            <Choice label="Text format" options={options.format} value={selected('format')} onChange={v => change('format', v)} />
-            <Choice label="Reasoning mode" options={options.mode} value={selected('mode')} onChange={v => change('mode', v)} />
-            <Choice label="Reasoning effort" options={options.effort} value={selected('effort')} onChange={v => change('effort', v)} />
-            <Choice label="Verbosity" options={options.verbosity} value={selected('verbosity')} onChange={v => change('verbosity', v)} />
-            <div className="mc-tools">
-              <div><h3>Hosted</h3>{['mcp','file','web','image','search','code'].map(tool)}</div>
-              <div>{tool('video')}{tool('hostedShell')}<h4>Local</h4>{LOCAL.map(tool)}</div>
-            </div>
-            {Object.entries(RESOURCES).map(([key, [field, label, placeholder]]) => enabled(key) && (
-              <label key={key} className="mc-resource">{label}
-                <input name={field} placeholder={placeholder} value={draft[field] || ''} onChange={e => change(field, e.target.value)} />
-              </label>
-            ))}
-          </div>}
-          <section className="mc-prompt">
-            <h3>{chooser ? 'Templates' : 'Prompt'}</h3>
+                      <section className="mc-prompt">
+            <h3 className='mc-config-head'>{chooser ? 'Templates' : 'Prompt'}</h3>
             {chooser ? <PromptTemplates templates={preferences.templates} prompt={prompt} onChange={saveTemplates} busy={savingTemplates}
               onBack={() => setChooser(false)} onPick={text => {
                 replacePrompt(text);
@@ -302,17 +300,35 @@ export default function ModelConfig({ profile, preferences, onClose }) {
                 <button className="mc-symbol" aria-label={expanded ? 'Collapse prompt' : 'Expand prompt'}
                   onClick={() => { setExpanded(!expanded); editor.current?.focus(); }}>{expanded ? '􀅋' : '􀅊'}</button>
               </div>
+              <div className="mc-action-btns">
               <button className="mc-action" disabled={generating} onClick={() => setChooser(true)}>Templates</button>
-              <button className="mc-action" title="Turn your description into instructions using Background helpers"
+              <button className="mc-action gen" title="Turn your description into instructions using Background helpers"
                 disabled={generating} onClick={generate}><span className="mc-symbol" aria-hidden="true">􀜍</span> {generating ? 'Generating…' : 'Generate prompt'}</button>
+                </div>
               {previous !== null && <button className="mc-action" disabled={generating}
                 onClick={() => { change('prompt', previous); setPrevious(null); }}>Undo replacement</button>}
             </>}
           </section>
+
+            <Choice tier label="Service tier" options={options.serviceTier} value={selected('serviceTier')} onChange={v => change('serviceTier', v)} />
+            <Choice label="Text format" options={options.format} value={selected('format')} onChange={v => change('format', v)} />
+            <Choice label="Reasoning mode" options={options.mode} value={selected('mode')} onChange={v => change('mode', v)} />
+            <Choice label="Reasoning effort" options={options.effort} value={selected('effort')} onChange={v => change('effort', v)} />
+            <Choice label="Verbosity" options={options.verbosity} value={selected('verbosity')} onChange={v => change('verbosity', v)} />
+            <div className="mc-tools">
+              <div><h3>Remote</h3>{['mcp','file','web','image','search','code'].map(tool)}</div>
+              <div>{tool('video')}{tool('hostedShell')}<h3>Local</h3>{LOCAL.map(tool)}</div>
+            </div>
+            {Object.entries(RESOURCES).map(([key, [field, label, placeholder]]) => enabled(key) && (
+              <label key={key} className="mc-resource">{label}
+                <input name={field} placeholder={placeholder} value={draft[field] || ''} onChange={e => change(field, e.target.value)} />
+              </label>
+            ))}
+          </div>}
         </div>
         {(error || preferences.loadError) && <div className="mc-error" role="alert">
           <span>{error || preferences.loadError}</span>
-          <button onClick={() => { if (window.confirm('Close without applying these changes?')) onClose(); }}>Discard</button>
+          <button onClick={() => { if (window.confirm('Close without applying these changes?')) dismiss(); }}>Discard</button>
         </div>}
       </div>
     </dialog>

@@ -1205,10 +1205,10 @@
     --cc-font-size-large: 29.48px;
     --cc-font-size-huge: 53.6px;}
 :root[data-theme='winterbloom'] {
-    --cc-font-size-tiny: 12px;
-    --cc-font-size-small: 16px;
-    --cc-font-size-medium: 20px;
-    --cc-font-size-large: 28px;
+    --cc-font-size-tiny: 14px;
+    --cc-font-size-small: 17px;
+    --cc-font-size-medium: 23x;
+    --cc-font-size-large: 30px;
     --cc-font-size-huge: 60px;}
 body {
     background: var(--ui-body-bg, black);
@@ -34511,7 +34511,7 @@ backdrop-filter:blur(10px);
 }
 
 .model-config {
-    --mc-width: min(650px, 96vw);
+    --mc-width: min(350px, 96vw);
     --mc-height: min(494px, 94vh);
     --mc-ink: #fff;
     --mc-dark: #242526;
@@ -34520,7 +34520,7 @@ backdrop-filter:blur(10px);
     inset: clamp(var(--mc-height) / 2, var(--mc-y), 100% - var(--mc-height) / 2) auto auto
         clamp(var(--mc-width) / 2, var(--mc-x), 100% - var(--mc-width) / 2);
     transform: translate(-50%, -50%);
-    width: var(--mc-width);
+    width: 0;
     max-width: none;
     max-height: none;
     margin: 0;
@@ -34535,8 +34535,10 @@ backdrop-filter:blur(10px);
     color-scheme: dark;
     overflow: visible;
     container-type: inline-size;
+    opacity:0;
+    transition:all .5s cubic-bezier(.3,.7,.3,1), width .25s;
 }
-.model-config::backdrop { background: rgb(0 4 4 / .26); }
+.model-config::backdrop { opacity:0; }
 .mc-frame {
     display: flex;
     flex-direction: column;
@@ -34663,12 +34665,12 @@ backdrop-filter:blur(10px);
 .mc-settings, .mc-prompt { min-width: 0; }
 .mc-choice {
     display: grid;
-    grid-template-columns: 45% 55%;
+    grid-template-columns: 40% 60%;
     align-items: center;
-    min-height: 29px;
-    margin-bottom: 5px;
+    min-height: 15px;
+    margin-bottom: -1px;
 }
-.mc-tier { margin-bottom: 10px; font-weight: 620; }
+.mc-tier { text-align:left; margin-bottom: 10px; font-weight: 620; }
 .mc-field, .mc-editor, .model-config .mc-action, .model-config .mc-resource input {
     border: 1.2px solid var(--mc-control);
     border-radius: 7px;
@@ -34687,10 +34689,31 @@ backdrop-filter:blur(10px);
     appearance: none;
     height: 100%;
     width: 100%;
-    padding-inline: 10px 24px;
+    padding-inline: 6px 24px;
     text-shadow: inherit;
     opacity: 1;
 }
+
+.model-config .mc-field:has(select[aria-label="Text format"]){
+    border-radius:10px 10px 0 0 !important;
+}
+
+.model-config .mc-field:has(select[aria-label="Reasoning mode"]){
+    border-radius:0px !important;
+}
+
+
+.model-config .mc-field:has(select[aria-label="Reasoning effort"]){
+    border-radius:0px !important;
+}
+
+
+.model-config .mc-field:has(select[aria-label="Verbosity"]){
+    border-radius:0 0 10px 10px !important;
+}
+
+
+
 .model-config .mc-tier select { text-align: center; padding-inline: 22px 6px; }
 .mc-field option { background: var(--mc-dark); color: white; }
 .mc-field:has(option:only-child[value=""]) { opacity: .5; }
@@ -34715,8 +34738,12 @@ backdrop-filter:blur(10px);
     font: 330 20px/1.15 'SF Pro Display', sans-serif;
     letter-spacing: -.01em;
 }
-.mc-tools h3, .mc-tools h4 { font-style: italic; }
-.mc-tools h3 { margin-bottom: 9px; }
+.mc-action-btns {
+    display:flex;
+
+}
+ .mc-tools h4 { font-style: italic; }
+.mc-tools h3 { font-size: 18px;margin-bottom: 3px; text-align:center;margin-left:-6px;}
 .mc-tools h4 { font-size: 15px; margin: 20px 0 5px; }
 .mc-tools > div + div { padding-top: 7px; }
 .mc-tool { display: flex; align-items: center; min-height: 24.5px; }
@@ -34761,10 +34788,17 @@ backdrop-filter:blur(10px);
     align-self: center;
     width: 87%;
     height: 28px;
-    margin-top: 13px;
     font-weight: 600;
     text-shadow: inherit;
+    border-radius: 0 0 0px 10px;
+    height: 16px;
+    margin-bottom: 10px;
 }
+.template-exit { border-radius:10px !important; corner-shape: var(--ui-corner-shape) !important}
+.mc-config-head {opacity:.5;font-size:var(--cc-font-size-small) !important;
+}
+.gen {border-radius: 0 0px 10px 0 !important;}
+.mc-editor {border-radius:10px 10px 0 0  !important}
 .mc-editor + .mc-action { margin-top: 16px; }
 .model-config .mc-action:disabled, .mc-save-template button:disabled { opacity: .6; }
 .mc-body.mc-expanded { display: flex; padding-inline: 26px; }

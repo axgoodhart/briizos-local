@@ -25,6 +25,7 @@ const CHAT_BACKGROUND_FILES = [
   'Insectiana.html',
   'Iridescence.html',
   'LetterGlitch.html',
+  'LightCity.html',
   'Lightning.html',
   'LightPillar.html',
   'LightRays.html',
